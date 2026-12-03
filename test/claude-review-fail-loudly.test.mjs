@@ -31,13 +31,13 @@ test("the summary prompt defines the review-status contract", () => {
   assert.match(rendered, /Never present an incomplete review as a clean one/);
 });
 
-test("large diffs: a failing gh pr diff falls back to the paginated file list, and gaps make the review incomplete", () => {
-  assert.match(rendered, /If `gh pr diff` fails for any reason \(for example HTTP 406[^)]*20,000-line limit\)/);
-  assert.match(rendered, /gh api repos\/\$\{\{ github\.repository \}\}\/pulls\/\$\{\{ github\.event\.pull_request\.number \}\}\/files --paginate/);
-  assert.match(rendered, /review file by file, using each file's `patch`/);
+test("large diffs: the file list is fetched in a filtered form, and gaps make the review incomplete", () => {
+  // 1.9.5: the diff is no longer read through Bash (its output is cut at about 30,000 characters). The file list is the
+  // checklist, and every file on it is read from the checkout. See test/claude-review-large-prs.test.mjs.
+  assert.match(rendered, /gh api repos\/\$\{\{ github\.repository \}\}\/pulls\/\$\{\{ github\.event\.pull_request\.number \}\}\/files --paginate --jq /);
   assert.match(rendered, /a file has no `patch`/);
   assert.match(rendered, /any `gh` call failed/);
-  assert.match(rendered, /any `gh` call failed and was not recovered \(the one failed `gh pr diff` that you replaced with the file-list fallback does not count, but a failure of the fallback itself does\)/);
+  assert.match(rendered, /any `gh` call failed and was not recovered \(a `gh pr diff` or plain `gh pr view` that you ran and that failed, and that you replaced with the procedure in step 2, does not count, but a failure of that procedure itself does\)/);
   assert.match(rendered, /--json changedFiles/);
   assert.match(rendered, /at most 3000 files/);
 });
