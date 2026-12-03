@@ -13,7 +13,7 @@ Done and verified locally; waiting on CI and Boyce's approval.
 
 ## Checked
 
-- `node --test test/*.test.mjs`: all pass on Node 22 (249). The CI Prettier step on a synced temp repo: clean, `--check` 0 to write, workflow YAML parses.
+- `node --test test/*.test.mjs`: all pass on Node 22 (250). The CI Prettier step on a synced temp repo: clean, `--check` 0 to write, workflow YAML parses.
 - Seven mutations each fail the new tests (see CHANGELOG).
 
 ## Not checked
