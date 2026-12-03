@@ -270,7 +270,7 @@ test("claude-review workflow: reviews every push, fails loudly without the secre
   assert.match(y, /types: \[opened, synchronize, reopened, ready_for_review\]/);
   assert.match(y, /cancel-in-progress: true/);
   assert.match(y, /timeout-minutes: 30\n/);
-  assert.match(y, /allowed_bots: "cursor"/, "double quotes keep the file Prettier-clean");
+  assert.match(y, /allowed_bots: "cursor,durable-agent-bot"/, "double quotes keep the file Prettier-clean");
   const wf = yamlParses(y);
   if (wf) {
     assert.deepEqual(wf[true].pull_request.types, ["opened", "synchronize", "reopened", "ready_for_review"]);
