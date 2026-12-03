@@ -149,6 +149,17 @@ test("the gh filters keep a 6,000-line, 20-file PR and a busy PR thread under th
   assert.ok(threadOut.length < BASH_CUTOFF);
 });
 
+test("every gh api call with request parameters says --method GET (gh switches to POST on -f/-F)", () => {
+  const withParams = ghCommands.filter((c) => /(^| )-[fF] /.test(c));
+  assert.ok(withParams.length >= 1, "the paged file-list command is in the prompt");
+  for (const c of withParams) assert.match(c, /^gh api \S+ --method GET /, `needs --method GET: ${c}`);
+  assert.match(step(2), /`--method GET` is required: `gh api` switches to POST/);
+  // No gh api command in the prompt is a write: no -X/--method other than GET, no --input.
+  for (const c of ghCommands.filter((x) => x.startsWith("gh api"))) {
+    assert.ok(!/(-X|--method)[ =](?!GET\b)/.test(c) && !/--input/.test(c), `write-capable gh api: ${c}`);
+  }
+});
+
 test("the gh pr view fields are not the ones that need check-run status", () => {
   const cmd = ghCommands.find((c) => c.startsWith("gh pr view") && c.includes("changedFiles"));
   const fields = cmd.match(/--json (\S+)/)[1].split(",");
