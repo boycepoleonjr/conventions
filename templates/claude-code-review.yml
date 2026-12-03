@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   claude-review:
-    # Skip drafts, fork PRs (no secrets or OIDC) and bot authors as a skipped job, not a failure.
+    # Skip drafts, fork PRs (no secrets or OIDC) and dependabot, github-actions and renovate authors as a skipped job, not a failure.
     # A skipped required check is not a pass everywhere: durable-agent treats a skipped required check as blocking.
     if: >-
       github.event.pull_request.draft == false &&
@@ -76,8 +76,12 @@ jobs:
         uses: anthropics/claude-code-action@d70510b174a1244958df0b03166a54912811f3e6 # v1.0.264
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          # cursor[bot] is the org's own agent and may trigger reviews like a maintainer.
-          allowed_bots: "cursor"
+          # Bots that may trigger this review. Without this list the action refuses any non-human actor. Names are
+          # comma-separated and matched case-insensitively with or without the [bot] suffix (claude-code-action v1.0.264).
+          # cursor: the org's own Cursor agent. durable-agent-bot: the GitHub App (durable-agent-bot[bot]) the durable agent's
+          # executors open and push PRs as. Its PRs need this review, because durable-agent requires claude-review on them.
+          # Never "*". The job's if: above still skips dependabot, github-actions and renovate.
+          allowed_bots: "cursor,durable-agent-bot"
           prompt: |
             REPO: ${{ github.repository }}
             PR NUMBER: ${{ github.event.pull_request.number }}
