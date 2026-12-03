@@ -289,7 +289,8 @@ test("claude-review workflow: reviews every push, fails loudly without the secre
     assert.ok(stepsOf(wf).findIndex((st) => st.with && st.with.prompt) > 0, "secret check runs before the review step");
     const prompt = promptOf(wf);
     assert.match(prompt, /FULL diff of the PR on every run/);
-    assert.match(prompt, /gh pr view \$\{\{ github\.event\.pull_request\.number \}\} --comments/);
+    // 1.9.5: plain `gh pr view` and `--comments` fail on the App token (GraphQL check-run status), so earlier comments are read with --json comments.
+    assert.match(prompt, /gh pr view \$\{\{ github\.event\.pull_request\.number \}\} --json comments --jq /);
     assert.match(prompt, /gh api repos\/\$\{\{ github\.repository \}\}\/pulls\/\$\{\{ github\.event\.pull_request\.number \}\}\/comments --paginate/);
     assert.match(prompt, /GET requests only/);
     assert.match(prompt, /Do not repeat a finding that is already posted and still applies/);
