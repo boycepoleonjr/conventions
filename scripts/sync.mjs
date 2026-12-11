@@ -12,6 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { DOC_IMPACT_DEFAULTS } from "./doc-impact.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CONFIG = ".conventions.json";
@@ -123,7 +124,25 @@ function vars(cfg, version) {
   const dependabot_updates = ecos
     .map((e) => `  - package-ecosystem: "${e}"\n    directory: "/"\n    schedule:\n      interval: "weekly"\n    open-pull-requests-limit: 5\n${targetBranch}    groups:\n      minor-and-patch:\n        applies-to: version-updates\n        update-types: ["minor", "patch"]\n      major:\n        applies-to: version-updates\n        update-types: ["major"]`)
     .join("\n");
-  return { project: cfg.project || {}, commands, conventions: { version }, profile: cfg.profile, commands_list, dependabot_updates, claude_review_focus: reviewFocus(cfg), pr_policy_line: prPolicyLine(cfg) };
+  return { project: cfg.project || {}, commands, conventions: { version }, profile: cfg.profile, commands_list, dependabot_updates, claude_review_focus: reviewFocus(cfg), pr_policy_line: prPolicyLine(cfg), doc_impact_config: docImpactConfig(cfg) };
+}
+
+// Optional `doc_impact` in .conventions.json (DOC-6): `watch`, `docs` and `notDocs` glob lists. A key that is set replaces that
+// default list. Rendered as one JSON line into the doc impact workflow, so the workflow needs nothing at run time.
+export function docImpactConfig(cfg) {
+  const di = cfg.doc_impact;
+  if (di !== undefined && (di === null || typeof di !== "object" || Array.isArray(di))) throw new Error("doc_impact must be an object with optional watch, docs and notDocs lists");
+  const out = {};
+  for (const key of Object.keys(DOC_IMPACT_DEFAULTS)) {
+    const v = di && di[key] !== undefined ? di[key] : DOC_IMPACT_DEFAULTS[key];
+    if (!Array.isArray(v) || !v.every((g) => typeof g === "string" && g.trim() !== "" && !/[\r\n]/.test(g) && !g.includes("${{"))) {
+      throw new Error(`doc_impact.${key} must be a list of path globs (non-empty strings, no newlines, no "\${{")`);
+    }
+    out[key] = v;
+  }
+  if (di) for (const k of Object.keys(di)) if (!(k in DOC_IMPACT_DEFAULTS)) throw new Error(`doc_impact.${k} is not a known key (watch, docs, notDocs)`);
+  if (out.docs.length === 0) throw new Error("doc_impact.docs must name at least one doc path");
+  return JSON.stringify(out);
 }
 
 // Extra lines for the Claude review prompt, indented to sit inside the workflow's `prompt: |` block scalar.
