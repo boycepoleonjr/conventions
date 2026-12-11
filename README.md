@@ -13,6 +13,7 @@ Engineering conventions for my repositories, written for both people and coding 
 | `global/CLAUDE.md` | User-level agent rules, installed into `~/.claude/` locally and in cloud sessions |
 | `scripts/sync.mjs` | Applies the conventions to a repo. Node 20+, no dependencies |
 | `scripts/ai-attribution.mjs` | Pure functions behind the AI attribution scrub and check (copied into their workflow templates; tests keep the copies identical) |
+| `scripts/doc-impact.mjs` | Pure function behind the doc impact check, and its default path lists (copied into the workflow template the same way) |
 | `scripts/cloud-setup.sh` | Setup script for Claude Code cloud environments |
 
 ## Use it in a repo
@@ -35,7 +36,7 @@ node /tmp/conventions/scripts/sync.mjs --repo . --check  # report drift, exit 1 
 
 Conventions never choose dependency, runtime, action or tool versions for a repo (STANDARD SUP-7). Each repo's lockfile and Dependabot choose them. The synced `dependabot.yml` has no `ignore` rule.
 
-In the six synced workflows (`ai-attribution-check.yml`, `ai-attribution-scrub.yml`, `claude-code-review.yml`, `conventions-check.yml`, `conventions-sync-check.yml`, `deploy-secrets-lint.yml`, marked `"refs": "repo"` in `manifest.json`), the version refs are repo-owned after the first write:
+In the seven synced workflows (`ai-attribution-check.yml`, `ai-attribution-scrub.yml`, `claude-code-review.yml`, `conventions-check.yml`, `conventions-sync-check.yml`, `deploy-secrets-lint.yml`, `doc-impact-check.yml`, marked `"refs": "repo"` in `manifest.json`), the version refs are repo-owned after the first write:
 
 - A new file gets the template's refs as seeds.
 - Runner floor: the current checkout and setup-node seeds run on the node24 runtime, which needs GitHub Actions runner v2.327.1 or later. GitHub-hosted runners qualify. A repo on an older self-hosted runner updates the runner, or sets an older ref in its own workflow; refs are repo-owned, so sync keeps it (SUP-7).
@@ -134,6 +135,32 @@ echo '{"contexts":["AI attribution check"]}' | gh api -X POST repos/OWNER/REPO/b
 ```
 
 A repo that has `ai-attribution-check` in `skip` must not require it.
+
+## Docs that keep up, and the charter
+
+Agents change repos daily, and two things drift: the high-level docs, and the repo's purpose. Three synced pieces handle them (DOC-5 to DOC-7; design in `docs/specs/2026-12-10-doc-sync-and-charter.md`).
+
+**Charter.** `docs/CHARTER.md` is a seed: written once as a TODO skeleton, then owned by the repo. Fill in the purpose, scope and especially the non-goals: agents respect an explicit "this repo does not do X" and do not reliably infer it. The shared rules tell agents to read it before planning, to stop and ask when work falls under a non-goal, and never to edit it in a feature PR. To make the owner's approval binding, add a CODEOWNERS line such as `docs/CHARTER.md @<owner>` and require code owner review in the ruleset.
+
+**Doc impact check** (`doc-impact-check.yml`, job `Doc impact check`). On every PR it compares the changed files with three glob lists:
+
+- `watch`: changes that usually change what the docs say. Default: `wrangler.toml`, `wrangler.jsonc`, `wrangler.json`, `Dockerfile`, `docker-compose.yml`, `docker-compose.yaml`, `compose.yml`, `compose.yaml`, `.env.example`.
+- `docs`: high-level docs. Default: `README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `docs/**`.
+- `notDocs`: never counts as a docs update. Default: `docs/specs/**`, `docs/handoffs/**`, `docs/CHARTER.md`.
+
+A watched change with no docs change fails, unless the PR description has a line `Docs: none - <reason>` (a reason of 10 characters or more; `-`, `:`, an en dash or an em dash after `none`; HTML comments and code fences do not count, so the PR template's hint never waives it). The check re-runs when the description is edited. A PR that modifies, removes or renames `docs/CHARTER.md` together with any other file fails, with no waiver; adding the file in a first sync is fine. Dependabot, Renovate and `github-actions[bot]` PRs pass with a notice. Globs: `**` spans path segments, `*` and `?` stay inside one, the rest is literal, and the whole path must match.
+
+Dependency manifests (`package.json`, `pyproject.toml`) are not watched by default. Most of their changes are version bumps, and a check that asks for a `Docs: none` line on every bump teaches agents to write one by reflex, which makes the line meaningless. A repo whose README documents its scripts or commands opts them back in, accepting a waiver line on dependency bumps made by people or agents (Dependabot and Renovate PRs are skipped anyway); the weekly sweep catches the rest.
+
+Set any list in `.conventions.json`; a list you set replaces that default, so repeat the defaults you want to keep:
+
+```json
+{ "doc_impact": { "watch": ["package.json", "wrangler.toml", ".env.example", "src/routes/**", "openapi.yaml"], "docs": ["README.md", "docs/**"] } }
+```
+
+The check is not required by default. To require it, follow "Make the check required" above with the name `Doc impact check`. Opt out with `doc-impact` (or `charter`) in `skip`; the shared rule lines still mention the charter, so a repo that skips it says so in its Repo rules.
+
+**Docs drift sweep** (skill `docs-drift-sweep`). The check proves a doc moved, not that it is right. Schedule a cloud agent per repo to run the skill weekly ("run the docs-drift-sweep skill in docs mode") and quarterly ("... in charter mode"). Docs mode opens one `docs:` PR for drift since its last marker in `docs/handoffs/`; charter mode writes a review of merged work against the charter, with options for each item that does not fit, and never edits the charter. On a repo whose charter is still TODO, charter mode drafts one as its own PR for the owner to correct.
 
 ## PRs that edit the review workflow
 
