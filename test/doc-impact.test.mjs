@@ -61,10 +61,10 @@ test("docs rule: an empty file list or no watched file passes", () => {
 });
 
 test("docs rule: a watched file without a doc fails and names the files", () => {
-  const r = run([f("package.json"), f("Dockerfile"), f("src/a.ts")]);
+  const r = run([f("wrangler.toml"), f("Dockerfile"), f("src/a.ts")]);
   assert.equal(r.ok, false);
   assert.equal(r.reasons.length, 1);
-  assert.match(r.reasons[0], /Watched files changed \(package\.json, Dockerfile\) but no high-level doc did/);
+  assert.match(r.reasons[0], /Watched files changed \(wrangler\.toml, Dockerfile\) but no high-level doc did/);
   assert.match(r.reasons[0], /"Docs: none - <reason>"/);
 });
 
@@ -76,7 +76,7 @@ test("docs rule: more than ten watched files are summarized", () => {
 
 test("docs rule: a watched file plus a doc passes (README, AGENTS.md, CONTRIBUTING.md, docs/**)", () => {
   for (const doc of ["README.md", "AGENTS.md", "CONTRIBUTING.md", "docs/deploy.md", "docs/a/b.md"]) {
-    const r = run([f("package.json"), f(doc)]);
+    const r = run([f("Dockerfile"), f(doc)]);
     assert.equal(r.ok, true, doc);
     assert.match(r.notes[0], new RegExp(`docs were updated: ${doc.replace(/\./g, "\\.")}`));
   }
@@ -84,16 +84,16 @@ test("docs rule: a watched file plus a doc passes (README, AGENTS.md, CONTRIBUTI
 
 test("docs rule: a spec, a handoff or the charter is not a docs update", () => {
   for (const notDoc of ["docs/specs/2026-01-01-x.md", "docs/handoffs/2026-01-01-x.md", "docs/specs/README.md"]) {
-    assert.equal(run([f("package.json"), f(notDoc)]).ok, false, notDoc);
+    assert.equal(run([f("Dockerfile"), f(notDoc)]).ok, false, notDoc);
   }
   // The charter added by a first sync does not satisfy the docs rule either.
-  assert.equal(run([f("package.json"), f(CHARTER_PATH, "added")]).ok, false);
+  assert.equal(run([f("Dockerfile"), f(CHARTER_PATH, "added")]).ok, false);
 });
 
 test("docs rule: a rename away from a watched path counts as watched, a rename into docs counts as a doc", () => {
   assert.equal(run([f("old/Dockerfile.bak", "renamed", "Dockerfile")]).ok, false);
-  assert.equal(run([f("package.json"), f("docs/new.md", "renamed", "notes/old.md")]).ok, true);
-  assert.equal(run([f("package.json"), f("README.md", "removed")]).ok, true, "removing a doc is a docs change");
+  assert.equal(run([f("Dockerfile"), f("docs/new.md", "renamed", "notes/old.md")]).ok, true);
+  assert.equal(run([f("Dockerfile"), f("README.md", "removed")]).ok, true, "removing a doc is a docs change");
 });
 
 test("waiver: 'Docs: none - <reason>' with -, :, en dash or em dash, in a list or bold, passes", () => {
@@ -108,7 +108,7 @@ test("waiver: 'Docs: none - <reason>' with -, :, en dash or em dash, in a list o
     "`Docs: none - dependency bump only`",
   ]) {
     assert.equal(docsWaiver(`## Docs\n\n${line}\n`), "dependency bump only", line);
-    const r = run([f("package.json")], `## What\n\nx\n\n${line}`);
+    const r = run([f("Dockerfile")], `## What\n\nx\n\n${line}`);
     assert.equal(r.ok, true, line);
     assert.match(r.notes[0], /the description says why: dependency bump only/);
   }
@@ -133,7 +133,7 @@ test("waiver: missing, too short, no reason, not 'none', inside an HTML comment 
     "~~~md\nDocs: none - dependency bump only\n~~~",
   ]) {
     assert.equal(docsWaiver(body), "", String(body));
-    assert.equal(run([f("package.json")], body).ok, false, String(body));
+    assert.equal(run([f("Dockerfile")], body).ok, false, String(body));
   }
 });
 
@@ -141,7 +141,7 @@ test("waiver: the synced PR template's hint alone never waives the check", () =>
   const tpl = readF(ROOT, "templates/pull_request_template.md");
   assert.match(tpl, /## Docs\n\n<!-- .*Docs: none - <reason>.* -->\n/);
   assert.equal(docsWaiver(tpl), "");
-  assert.equal(run([f("package.json")], tpl).ok, false);
+  assert.equal(run([f("Dockerfile")], tpl).ok, false);
 });
 
 // ---- the charter rule ---------------------------------------------------------------------------------------------------
@@ -169,25 +169,43 @@ test("charter rule: the charter alone passes, and adding it with other files (fi
 });
 
 test("both rules report together", () => {
-  const r = run([f(CHARTER_PATH), f("package.json")]);
+  const r = run([f(CHARTER_PATH), f("Dockerfile")]);
   assert.equal(r.ok, false);
   assert.equal(r.reasons.length, 2);
 });
 
 test("automation authors are skipped; people and other bots are checked", () => {
   for (const author of ["dependabot[bot]", "renovate[bot]", "github-actions[bot]", "Dependabot[bot]"]) {
-    const r = run([f("package.json"), f(CHARTER_PATH), f("src/a.ts")], "", author);
+    const r = run([f("Dockerfile"), f(CHARTER_PATH), f("src/a.ts")], "", author);
     assert.equal(r.ok, true, author);
     assert.match(r.notes[0], /skipped/);
   }
   for (const author of ["someone", "durable-agent-bot[bot]", "dependabot", "", undefined]) {
-    assert.equal(run([f("package.json")], "", author).ok, false, String(author));
+    assert.equal(run([f("Dockerfile")], "", author).ok, false, String(author));
   }
+});
+
+test("defaults: dependency manifests are not watched, so an everyday dependency bump needs no Docs line", () => {
+  assert.deepEqual(DOC_IMPACT_DEFAULTS.watch, ["wrangler.toml", "wrangler.jsonc", "wrangler.json", "Dockerfile", "docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml", ".env.example"]);
+  for (const files of [[f("package.json")], [f("pyproject.toml")], [f("package.json"), f("package-lock.json")], [f("pyproject.toml"), f("uv.lock")]]) {
+    const r = run(files);
+    assert.equal(r.ok, true, files.map((x) => x.filename).join(", "));
+    assert.deepEqual(r.notes, ["No watched file changed."]);
+  }
+  // Deploy and runtime config stays watched.
+  for (const w of DOC_IMPACT_DEFAULTS.watch) assert.equal(run([f(w)]).ok, false, w);
+});
+
+test("config: a repo can opt package.json back in", () => {
+  const config = { ...DOC_IMPACT_DEFAULTS, watch: ["package.json", ...DOC_IMPACT_DEFAULTS.watch] };
+  assert.equal(docImpact({ files: [f("package.json")], body: "", author: "x", config }).ok, false);
+  assert.equal(docImpact({ files: [f("package.json"), f("README.md")], body: "", author: "x", config }).ok, true);
+  assert.deepEqual(JSON.parse(docImpactConfig({ doc_impact: { watch: config.watch } })).watch, config.watch);
 });
 
 test("config: a repo's lists replace the defaults", () => {
   const config = { watch: ["src/routes/**"], docs: ["docs/api.md"], notDocs: [] };
-  assert.equal(docImpact({ files: [f("package.json")], body: "", author: "x", config }).ok, true, "package.json no longer watched");
+  assert.equal(docImpact({ files: [f("Dockerfile")], body: "", author: "x", config }).ok, true, "Dockerfile no longer watched");
   assert.equal(docImpact({ files: [f("src/routes/a.ts")], body: "", author: "x", config }).ok, false);
   assert.equal(docImpact({ files: [f("src/routes/a.ts"), f("README.md")], body: "", author: "x", config }).ok, false, "README is no longer a doc");
   assert.equal(docImpact({ files: [f("src/routes/a.ts"), f("docs/api.md")], body: "", author: "x", config }).ok, true);
@@ -239,7 +257,7 @@ async function runScript({ files, error, changed = files ? files.length : 0, bod
 }
 
 test("script: a passing PR does not fail and asks for the files of the right PR", async () => {
-  const r = await runScript({ files: [f("package.json"), f("README.md")] });
+  const r = await runScript({ files: [f("Dockerfile"), f("README.md")] });
   assert.deepEqual(r.failed, []);
   assert.deepEqual(r.errors, []);
   assert.equal(r.pages[0][0], r.github.rest.pulls.listFiles);
@@ -247,15 +265,15 @@ test("script: a passing PR does not fail and asks for the files of the right PR"
 });
 
 test("script: a failing PR fails with one annotation per reason", async () => {
-  const r = await runScript({ files: [f(CHARTER_PATH), f("package.json")] });
+  const r = await runScript({ files: [f(CHARTER_PATH), f("Dockerfile")] });
   assert.equal(r.errors.length, 2);
   assert.equal(r.failed.length, 1);
   assert.match(r.failed[0], /^Doc impact check failed: 2 problem\(s\)\./);
 });
 
 test("script: the waiver in the PR body passes; a null body is handled", async () => {
-  assert.deepEqual((await runScript({ files: [f("package.json")], body: "Docs: none - test-only dependency bump" })).failed, []);
-  assert.equal((await runScript({ files: [f("package.json")], body: null })).failed.length, 1);
+  assert.deepEqual((await runScript({ files: [f("Dockerfile")], body: "Docs: none - test-only dependency bump" })).failed, []);
+  assert.equal((await runScript({ files: [f("Dockerfile")], body: null })).failed.length, 1);
 });
 
 test("script: an incomplete file list fails, never passes", async () => {
@@ -271,7 +289,7 @@ test("script: an API error fails loudly", async () => {
 });
 
 test("script: a Dependabot PR passes with a notice", async () => {
-  const r = await runScript({ files: [f("package.json")], login: "dependabot[bot]" });
+  const r = await runScript({ files: [f("Dockerfile")], login: "dependabot[bot]" });
   assert.deepEqual(r.failed, []);
   assert.match(r.info[0], /skipped/);
 });

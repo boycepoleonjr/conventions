@@ -144,16 +144,18 @@ Agents change repos daily, and two things drift: the high-level docs, and the re
 
 **Doc impact check** (`doc-impact-check.yml`, job `Doc impact check`). On every PR it compares the changed files with three glob lists:
 
-- `watch`: changes that usually change what the docs say. Default: `package.json`, `pyproject.toml`, `wrangler.toml`, `wrangler.jsonc`, `wrangler.json`, `Dockerfile`, `docker-compose.yml`, `docker-compose.yaml`, `compose.yml`, `compose.yaml`, `.env.example`.
+- `watch`: changes that usually change what the docs say. Default: `wrangler.toml`, `wrangler.jsonc`, `wrangler.json`, `Dockerfile`, `docker-compose.yml`, `docker-compose.yaml`, `compose.yml`, `compose.yaml`, `.env.example`.
 - `docs`: high-level docs. Default: `README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `docs/**`.
 - `notDocs`: never counts as a docs update. Default: `docs/specs/**`, `docs/handoffs/**`, `docs/CHARTER.md`.
 
 A watched change with no docs change fails, unless the PR description has a line `Docs: none - <reason>` (a reason of 10 characters or more; `-`, `:`, an en dash or an em dash after `none`; HTML comments and code fences do not count, so the PR template's hint never waives it). The check re-runs when the description is edited. A PR that modifies, removes or renames `docs/CHARTER.md` together with any other file fails, with no waiver; adding the file in a first sync is fine. Dependabot, Renovate and `github-actions[bot]` PRs pass with a notice. Globs: `**` spans path segments, `*` and `?` stay inside one, the rest is literal, and the whole path must match.
 
-Set any list in `.conventions.json`; a list you set replaces that default:
+Dependency manifests (`package.json`, `pyproject.toml`) are not watched by default. Most of their changes are version bumps, and a check that asks for a `Docs: none` line on every bump teaches agents to write one by reflex, which makes the line meaningless. A repo whose README documents its scripts or commands opts them back in, accepting a waiver line on dependency bumps made by people or agents (Dependabot and Renovate PRs are skipped anyway); the weekly sweep catches the rest.
+
+Set any list in `.conventions.json`; a list you set replaces that default, so repeat the defaults you want to keep:
 
 ```json
-{ "doc_impact": { "watch": ["package.json", "src/routes/**", "openapi.yaml"], "docs": ["README.md", "docs/**"] } }
+{ "doc_impact": { "watch": ["package.json", "wrangler.toml", ".env.example", "src/routes/**", "openapi.yaml"], "docs": ["README.md", "docs/**"] } }
 ```
 
 The check is not required by default. To require it, follow "Make the check required" above with the name `Doc impact check`. Opt out with `doc-impact` (or `charter`) in `skip`; the shared rule lines still mention the charter, so a repo that skips it says so in its Repo rules.

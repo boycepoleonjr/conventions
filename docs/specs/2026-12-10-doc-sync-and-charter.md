@@ -47,11 +47,11 @@ Rules, in order:
 
 Defaults, in `DOC_IMPACT_DEFAULTS`:
 
-- `watch`: `package.json`, `pyproject.toml`, `wrangler.toml`, `wrangler.jsonc`, `wrangler.json`, `Dockerfile`, `docker-compose.yml`, `docker-compose.yaml`, `compose.yml`, `compose.yaml`, `.env.example`.
+- `watch`: `wrangler.toml`, `wrangler.jsonc`, `wrangler.json`, `Dockerfile`, `docker-compose.yml`, `docker-compose.yaml`, `compose.yml`, `compose.yaml`, `.env.example`. Dependency manifests (`package.json`, `pyproject.toml`) are opt-in: most of their changes are version bumps, and a waiver on every bump would train agents to write one by reflex (decided in review, 2026-12-11).
 - `docs`: `README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `docs/**`.
 - `notDocs`: `docs/specs/**`, `docs/handoffs/**`, `docs/CHARTER.md` (a plan, a session note or the charter is not a description of current behavior).
 
-`.conventions.json` may set `doc_impact.watch`, `doc_impact.docs`, `doc_impact.notDocs`. A key that is set replaces that default list (so a repo can drop `package.json`, or add `src/routes/**`). `sync.mjs` validates them (arrays of non-empty strings, no newline, no `${{`) and renders the final lists into the workflow as one JSON line, so the workflow needs nothing at run time.
+`.conventions.json` may set `doc_impact.watch`, `doc_impact.docs`, `doc_impact.notDocs`. A key that is set replaces that default list (so a repo can opt `package.json` in, or add `src/routes/**`). `sync.mjs` validates them (arrays of non-empty strings, no newline, no `${{`) and renders the final lists into the workflow as one JSON line, so the workflow needs nothing at run time.
 
 Globs: `**` matches any number of path segments, `*` anything but `/`, `?` one character but `/`; everything else is literal; matching is on the whole path, case-sensitive.
 
@@ -81,7 +81,7 @@ New `## Docs` section with a comment hint: which docs were updated, or `Docs: no
 
 ## Risks
 
-- **Friction.** A dependency bump by a person touches `package.json`, and needs the one-line waiver. Accepted: the waiver is a claim someone made on purpose, which is the point. Repos that find it noisy set `doc_impact.watch`.
+- **Friction vs coverage.** Watching `package.json` by default would ask for a waiver on every dependency bump made by a person or agent, and a waiver written on most PRs stops meaning anything. So manifests are opt-in. Cost: a renamed or new npm script is not caught per PR by default; the weekly sweep catches it, and repos whose README lists scripts opt in.
 - **Sync PRs.** The first sync adds the workflow, a seed charter (`added`, allowed) and AGENTS.md changes (a doc), so it passes. Later syncs touch only managed files and AGENTS.md.
 - **Required check.** Not required by default. Making it required is a repo choice (README).
 - **Waiver abuse.** An agent can always write `Docs: none`. The reviewer guideline and the sweep catch wrong ones; the check makes the claim visible.

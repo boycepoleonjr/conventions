@@ -5,8 +5,10 @@
 
 // Defaults for .conventions.json `doc_impact`. A key the repo sets replaces that list. sync.mjs renders the result into the workflow.
 export const DOC_IMPACT_DEFAULTS = {
-  // A change to one of these usually changes what the docs say: commands, dependencies, runtime, deploy, configuration.
-  watch: ["package.json", "pyproject.toml", "wrangler.toml", "wrangler.jsonc", "wrangler.json", "Dockerfile", "docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml", ".env.example"],
+  // A change to one of these usually changes what the docs say: runtime, deploy, configuration. Dependency manifests
+  // (package.json, pyproject.toml) are left out on purpose: most of their changes are version bumps, and a check that needs
+  // a "Docs: none" line on every bump trains agents to write one by reflex. A repo whose docs list its scripts opts them in.
+  watch: ["wrangler.toml", "wrangler.jsonc", "wrangler.json", "Dockerfile", "docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml", ".env.example"],
   // High-level docs: a change to one of these counts as updating the docs.
   docs: ["README.md", "AGENTS.md", "CONTRIBUTING.md", "docs/**"],
   // Never counts as a docs update: a plan, a session note and the charter do not describe current behavior.
