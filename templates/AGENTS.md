@@ -26,7 +26,7 @@ Instructions for any coding agent (Claude Code, Cursor, Codex) and for people wo
 
 ## Review guidelines
 
-For AI reviewers (Codex, Claude, Cursor) and people. Report real defects with a concrete failing scenario. Skip style nits that lint already covers.
+For the Claude reviewer and people. Report real defects with a concrete failing scenario. Skip style nits that lint already covers.
 
 Treat as P1 (blocking):
 
