@@ -61,7 +61,9 @@ jobs:
       || contains(github.event.review.body, 'chatgpt.com/codex')
       || contains(github.event.review.body, 'cursor.com'))))
     # One run at a time per edited text: the PR or issue number plus the comment or review id ("body" for a description).
-    # A burst of created/edited events on the same text cancels the older run; the newest run reads the body as it is now.
+    # A newer run on the same text cancels an older one. Only runs that pass the if: join the group, so an edit that removes
+    # the marker is skipped and cancels nothing. The read and the write are separate API calls, as in 1.9.5, so an edit that
+    # lands between them can still be overwritten; the group does not prevent that.
     concurrency:
       group: ai-attribution-scrub-${{ github.event.pull_request.number || github.event.issue.number }}-${{ github.event.comment.id || github.event.review.id || 'body' }}
       cancel-in-progress: true

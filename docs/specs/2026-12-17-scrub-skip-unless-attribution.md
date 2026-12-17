@@ -40,9 +40,10 @@ A job-level `if:` can read only the `github`, `needs`, `vars` and `inputs` conte
 
 `group: ai-attribution-scrub-${{ github.event.pull_request.number || github.event.issue.number }}-${{ github.event.comment.id || github.event.review.id || 'body' }}`, `cancel-in-progress: true`.
 
-- Per edited text, not per PR. The request said per PR or issue number. A per-PR group would let any later event on the PR (a review, another comment) cancel the run for a comment posted a second earlier, and that comment's footer would stay. With the id in the group, only events on the same text cancel each other, and the newest run reads the body as it is then (the script already reads it fresh before editing).
+- Per edited text, not per PR. The request said per PR or issue number. A per-PR group would let any later event on the PR (a review, another comment) cancel the run for a comment posted a second earlier, and that comment's footer would stay. With the id in the group, only events on the same text cancel each other.
 - Job level, so it applies only to runs whose `if:` passed. A skipped run never cancels a real one.
 - Only numbers and ids in the name, no user text.
+- Not a fix for the read-then-write race (Codex P2 on the PR). The script reads the body and writes it in two API calls. If an edit lands between them, the older run overwrites it. When that edit removes every marker, its run is skipped and never joins the group, so it cannot cancel the older run. 1.9.5 had the same window (no group at all). Narrowing it needs a re-read just before the write, which is a script change and is left for a decision; GitHub's update endpoints have no compare-and-swap, so even that would not close it.
 
 ### CI cost rule (CI-8)
 

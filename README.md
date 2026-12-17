@@ -140,7 +140,7 @@ The scrub used to start a job for every comment, review, review comment and PR o
 
 Every footer the script removes contains one of the first five markers, so a footer that would have been removed is never skipped; a test checks this against `scrubBody()` for every tool and variant. The other two markers only add runs. When the job does run, the script is the 1.9.5 script byte for byte.
 
-The job also has a concurrency group per edited text (`ai-attribution-scrub-<PR or issue number>-<comment or review id, or "body">`) with `cancel-in-progress: true`. A burst of edits to the same comment or description keeps only the newest run, which reads the body as it is then. Two different comments on one PR never cancel each other.
+The job also has a concurrency group per edited text (`ai-attribution-scrub-<PR or issue number>-<comment or review id, or "body">`) with `cancel-in-progress: true`. A newer run for the same comment or description cancels an older one, and two different comments on one PR never cancel each other. Only runs that pass the `if:` join the group: an edit that removes every marker is skipped and cancels nothing. The script reads the body and then writes it back in two separate API calls (as in 1.9.5), so an edit that lands between them, a window of well under a second, can still be overwritten by the older run. The concurrency group does not protect against that; it only cuts repeated runs.
 
 Opt out of either file by adding its id (`ai-attribution-scrub`, `ai-attribution-check`) to `skip` in `.conventions.json`.
 

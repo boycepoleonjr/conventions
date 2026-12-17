@@ -62,3 +62,4 @@ To re-run the cross-check against GitHub's evaluator, install `@actions/expressi
 - `cursor[bot]` and `durable-agent-bot[bot]` are skipped like other bots (neither is in `AI_AGENTS`). Add either to the `if:` list if it can post a footer.
 - `chatgpt.com/codex` and `cursor.com` are kept as requested, though only the first five markers are needed to catch every footer the script removes; the two only add runs (for example a human comment linking to cursor.com).
 - CI-8 is a default-on rule in `AGENTS.md`, not a change to any repo's workflows.
+- Codex P2 (read-then-write race, `templates/ai-attribution-scrub.yml` line 67): agreed it predates this PR; the template, README, CHANGELOG and spec wording now say the concurrency group does not protect against it. Whether to change the script in a follow-up to re-read the body just before writing (narrows the window; GitHub has no compare-and-swap, so it cannot close it). Thread replies are Boyce's.
