@@ -1,6 +1,6 @@
 # Handoff: skip the attribution scrub job unless attribution text is present (v1.10.0)
 
-Branch `feat/scrub-skip-unless-attribution`, draft PR into `main` (base v1.9.5, `f319785`). The PR is the source of truth for status. Not tagged; `v1` has not moved.
+Branch `feat/scrub-skip-unless-attribution`, draft PR https://github.com/boycepoleonjr/conventions/pull/29 into `main` (base v1.9.5, `f319785`). The PR is the source of truth for status. Not tagged; `v1` has not moved.
 
 ## State
 
