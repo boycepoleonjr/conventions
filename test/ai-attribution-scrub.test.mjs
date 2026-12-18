@@ -243,13 +243,14 @@ test("workflow: every action is pinned by a full commit SHA with a version comme
 test("workflow: least privilege, no checkout, no privileged trigger, no secrets", () => {
   assert.match(TEMPLATE, /^permissions: \{\}\n/m, "deny by default at the workflow level");
   assert.match(TEMPLATE, /^ {2}scrub:\n {4}name: scrub\n/m, "job id and check name unchanged");
-  assert.match(TEMPLATE, /\n {6}cancel-in-progress: true\n {4}runs-on: ubuntu-latest\n {4}permissions:\n {6}contents: read\n {6}issues: write\n {6}pull-requests: write\n {4}steps:\n/, "job scrub: exactly contents read, issues write, pull-requests write");
+  assert.match(TEMPLATE, /\n {6}cancel-in-progress: true\n {4}# Runner \(STANDARD CI-9\).*\n {4}runs-on: \$\{\{ fromJSON\(vars\.CI_RUNS_ON \|\| '"ubuntu-latest"'\) \}\}\n {4}permissions:\n {6}contents: read\n {6}issues: write\n {6}pull-requests: write\n {4}steps:\n/, "job scrub: exactly contents read, issues write, pull-requests write");
   const code = TEMPLATE.replace(/^\s*#.*$/gm, "");
   assert.ok(!/pull_request_target|workflow_run|id-token|secrets\.|actions\/checkout|persist-credentials/.test(code));
   assert.equal([...code.matchAll(/:\s*write\b/g)].length, 2, "only issues and pull-requests are writable");
   assert.ok(!workflowScript().includes("${{"), "no GitHub expression is interpolated into the script");
-  // 1.10.0: the only ${{ }} in the file is the job's concurrency group, built from numbers and ids (see the gate test).
-  assert.deepEqual(code.split("\n").filter((l) => l.includes("${{")).map((l) => l.trim().split(":")[0]), ["group"]);
+  // 1.10.0: the job's concurrency group, built from numbers and ids (see the gate test). 1.13.0: the CI-9 runner selection,
+  // which reads only the CI_RUNS_ON Actions variable (test/runner-selection.test.mjs). No other ${{ }} in the file.
+  assert.deepEqual(code.split("\n").filter((l) => l.includes("${{")).map((l) => l.trim().split(":")[0]), ["group", "runs-on"]);
 });
 
 test("workflow: the triggers are exactly the specified events and types", () => {
