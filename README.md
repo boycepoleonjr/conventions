@@ -75,6 +75,12 @@ The Claude review workflow (`claude-review`, CI-4) reads optional repo-specific 
 { "claude_review": { "focus": "Check RLS policies on every new table.\nFlag any new public route without auth." } }
 ```
 
+It also reads the repo's integration branch, whose PRs into the default branch are release PRs (see "Release and sync PRs opened by github-actions[bot]" below). Unset, it is `dependabot_target_branch` if that is set, else `staging`. It must be a plain branch name (letters, digits, `.`, `_`, `-`, `/`); anything else is a usage error and nothing is written:
+
+```json
+{ "claude_review": { "integration_branch": "develop" } }
+```
+
 A repo that wants PRs opened ready for review (so AI reviews run on every push) sets the PR policy instead of keeping a hand-written line outside the managed block:
 
 ```json
@@ -191,6 +197,30 @@ Things to know before applying them:
 `claude-code-action` refuses to run when a PR changes `.github/workflows/claude-code-review.yml`, so Claude cannot review that PR. The synced workflow detects it from the PR file list, skips the action, and fails the check with an explanation unless a repository admin has commented a line exactly `review-waiver: <HEAD_SHA>` for the current head commit, after an independent review. The commenter must be a human user and either the repository owner (`author_association` OWNER, on a repo owned by a user account) or someone whose permission on the repo is `admin` (looked up with a GET of `repos/<repo>/collaborators/<login>/permission`; owners of an organization are MEMBER, so they pass through that lookup). If the lookup fails, the check fails. A waiver for an older commit, from a bot, or from anyone with less than admin permission (write, maintain, triage, read) does not count, so every push needs a new one. The first sync PR in a repo that changes `claude-code-review.yml` needs one waiver.
 
 In sync PRs, put the update to `claude-code-review.yml` in its own tiny PR. The rest of the sync then gets a real Claude review, and only the small workflow PR needs the waiver. For example: run `sync.mjs --repo . --only claude-review` for the tiny PR, get the waiver and merge it, then run a full `sync.mjs --repo .` on a fresh branch from `main` for everything else.
+
+## Release and sync PRs opened by github-actions[bot]
+
+Since 1.13.1 the Claude review skips a PR authored by `github-actions[bot]` only when it is not a release or sync PR. It reviews one when any of these holds:
+
+- its head branch is the integration branch (`claude_review.integration_branch`, default `staging`), as in a `staging` into `main` release PR;
+- its head branch starts with `release/` or `sync/`;
+- it has the `release-sync` label.
+
+Dependabot and Renovate PRs are still always skipped, and so are drafts and fork PRs. Branch names and the label compare without case, as GitHub expressions do. A label added after a run takes effect at the next run (a push, a reopen or a dispatch); `labeled` is not a trigger, because a label event would cancel a review in progress.
+
+**Re-running the review with a dispatch.** GitHub starts no `pull_request` run for a PR opened, refreshed or pushed to with `GITHUB_TOKEN`, so a release PR that a workflow maintains gets no review from those events. A dispatch does start one, from `GITHUB_TOKEN` too. The workflow takes two:
+
+- `workflow_dispatch` on the PR's head branch. With no input it reviews the one open PR in the repo whose head is that branch; with `pr_number` it reviews that PR, which must have that head branch. The run must be for the PR's current head commit, so its `claude-review` check run lands on the PR. A release workflow re-runs it with `POST repos/<repo>/actions/workflows/claude-code-review.yml/dispatches` and `{"ref": "staging"}`, or by hand:
+
+```bash
+gh workflow run claude-code-review.yml --ref staging
+```
+
+- `repository_dispatch` with `event_type` `claude-review` and `client_payload` `{"pr_number": <n>}`. It always runs on the default branch, so it posts the review on the PR but its check run lands on the default branch's tip, not on the PR. Use `workflow_dispatch` where a required check must show on the PR.
+
+A dispatch follows the same rules as a `pull_request` run. If the PR is closed, a draft, from a fork, from Dependabot or Renovate, or a `github-actions[bot]` PR that is not a release or sync PR, or if the head moved since the dispatch, the run fails with the reason (it cannot be a skipped job). A dispatch sent with `GITHUB_TOKEN` runs as `github-actions[bot]`, which is why `github-actions` is in the workflow's `allowed_bots`. A dispatch has no inline comment tool (claude-code-action adds it for PR events only), so the reviewer puts its findings in the summary comment. claude-code-action also restores `.claude/`, `CLAUDE.md`, `AGENTS.md` and the other config paths from the base branch only for PR events, so on a dispatch the workflow does it in its own step before the review, with the PR's versions under `.claude-pr/`.
+
+Luminon-Gaming/lumn-web-app: its `release-checks` workflow (lumn-web-app PR 690) already dispatches `pr-checks.yml` and `promote-gate.yml` on `staging` once per staging tip. After this release reaches lumn-web-app, adding `claude-code-review.yml` to its `DISPATCH_WORKFLOWS` gives the release PR a `claude-review` check on each new head. A release PR whose diff includes `claude-code-review.yml` (a conventions sync that reached `staging`) is a self-edit PR like any other and needs a `review-waiver`.
 
 ## Deploy secrets lint
 

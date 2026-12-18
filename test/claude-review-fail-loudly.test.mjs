@@ -23,8 +23,8 @@ function verifyScript() {
 }
 
 test("the summary prompt defines the review-status contract", () => {
-  assert.match(rendered, /review-status: complete \$\{\{ github\.event\.pull_request\.head\.sha \}\}/);
-  assert.match(rendered, /review-status: incomplete \$\{\{ github\.event\.pull_request\.head\.sha \}\} <short reason>/);
+  assert.match(rendered, /review-status: complete \$\{\{ steps\.pr\.outputs\.head_sha \}\}/);
+  assert.match(rendered, /review-status: incomplete \$\{\{ steps\.pr\.outputs\.head_sha \}\} <short reason>/);
   assert.match(rendered, /exactly one machine-readable line/);
   assert.match(rendered, /Never write the text `review-status:` anywhere else/);
   assert.match(rendered, /complete only when you read every changed file/);
@@ -34,7 +34,7 @@ test("the summary prompt defines the review-status contract", () => {
 test("large diffs: the file list is fetched in a filtered form, and gaps make the review incomplete", () => {
   // 1.9.5: the diff is no longer read through Bash (its output is cut at about 30,000 characters). The file list is the
   // checklist, and every file on it is read from the checkout. See test/claude-review-large-prs.test.mjs.
-  assert.match(rendered, /gh api repos\/\$\{\{ github\.repository \}\}\/pulls\/\$\{\{ github\.event\.pull_request\.number \}\}\/files --paginate --jq /);
+  assert.match(rendered, /gh api repos\/\$\{\{ github\.repository \}\}\/pulls\/\$\{\{ steps\.pr\.outputs\.number \}\}\/files --paginate --jq /);
   assert.match(rendered, /a file has no `patch`/);
   assert.match(rendered, /any `gh` call failed/);
   assert.match(rendered, /any `gh` call failed and was not recovered \(a `gh pr diff` or plain `gh pr view` that you ran and that failed, and that you replaced with the procedure in step 2, does not count, but a failure of that procedure itself does\)/);
@@ -45,12 +45,12 @@ test("large diffs: the file list is fetched in a filtered form, and gaps make th
 test("allowedTools: the files endpoint is allowed, PR-scoped, and there is no blanket gh api", () => {
   const args = rendered.match(/--allowedTools "([^"]*)"/)[1];
   const tools = args.split(",");
-  const files = "Bash(gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files:*)";
-  const comments = "Bash(gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments:*)";
+  const files = "Bash(gh api repos/${{ github.repository }}/pulls/${{ steps.pr.outputs.number }}/files:*)";
+  const comments = "Bash(gh api repos/${{ github.repository }}/pulls/${{ steps.pr.outputs.number }}/comments:*)";
   assert.ok(tools.includes(files), "files endpoint allowed");
   assert.ok(tools.includes(comments), "review-comments endpoint still allowed");
   for (const t of tools.filter((x) => x.startsWith("Bash(gh api"))) {
-    assert.match(t, /^Bash\(gh api repos\/\$\{\{ github\.repository \}\}\/pulls\/\$\{\{ github\.event\.pull_request\.number \}\}\/(files|comments):\*\)$/);
+    assert.match(t, /^Bash\(gh api repos\/\$\{\{ github\.repository \}\}\/pulls\/\$\{\{ steps\.pr\.outputs\.number \}\}\/(files|comments):\*\)$/);
   }
   assert.ok(!/Bash\(gh api:\*\)/.test(args));
   assert.match(rendered, /\(GET only\)/);
@@ -58,14 +58,17 @@ test("allowedTools: the files endpoint is allowed, PR-scoped, and there is no bl
 
 test("kept as before: pins, permissions, concurrency, skips", () => {
   // Seeds only (SUP-7): the form is fixed (SUP-1), the version is not.
-  assert.match(rendered, /uses: actions\/checkout@[0-9a-f]{40} # v\d+\.\d+\.\d+\n {8}with:\n {10}fetch-depth: 1\n {10}persist-credentials: false\n/);
+  // 1.13.1: a dispatch checks out the PR's merge ref with its parents; a pull_request run is as before (its own merge commit, depth 1).
+  assert.match(rendered, /uses: actions\/checkout@[0-9a-f]{40} # v\d+\.\d+\.\d+\n {8}with:\n {10}ref: \$\{\{ steps\.pr\.outputs\.checkout_ref \}\}\n {10}fetch-depth: \$\{\{ github\.event_name == 'pull_request' && 1 \|\| 2 \}\}\n {10}persist-credentials: false\n/);
   assert.match(rendered, /uses: anthropics\/claude-code-action@[0-9a-f]{40} # v1\.\d+\.\d+\n/);
   assert.match(rendered, /^permissions: \{\}$/m);
   assert.match(rendered, /^ {4}permissions:\n {6}contents: read\n {6}pull-requests: read\n {6}issues: read\n {6}id-token: write\n/m);
-  assert.match(rendered, /concurrency:\n {2}group: claude-review-\$\{\{ github\.event\.pull_request\.number \}\}\n {2}cancel-in-progress: true/);
+  // 1.13.1: same group per PR for pull_request runs; a dispatch groups by its PR number, or its branch without one.
+  assert.match(rendered, /concurrency:\n {2}group: claude-review-\$\{\{ github\.event\.pull_request\.number \|\| github\.event\.inputs\.pr_number \|\| github\.event\.client_payload\.pr_number \|\| github\.ref_name \}\}\n {2}cancel-in-progress: true/);
   assert.match(rendered, /github\.event\.pull_request\.draft == false/);
   assert.match(rendered, /head\.repo\.full_name == github\.repository/);
-  assert.match(rendered, /dependabot\[bot\].*github-actions\[bot\].*renovate\[bot\]/);
+  // 1.13.1: github-actions[bot] left the skip list; its release and sync PRs are reviewed (test/claude-review-bot-release-prs.test.mjs).
+  assert.match(rendered, /fromJSON\('\["dependabot\[bot\]", "renovate\[bot\]"\]'\)/);
   assert.match(rendered, /skipped job, not a failure/);
   assert.match(rendered, /durable-agent treats a skipped required check as blocking/);
 });
@@ -243,9 +246,10 @@ jq -r "$filter" "${dir}/files.json"`}
 }
 const file = (filename, extra = {}) => ({ filename, status: "modified", ...extra });
 
-test("self-edit: Detect self-edit is the first step, read-only, and decides whether the review action runs", () => {
-  const firstStep = rendered.match(/\n {4}steps:\n {6}(?:#.*\n {6})*- name: (.*)\n/);
-  assert.equal(firstStep[1], "Detect self-edit");
+test("self-edit: Detect self-edit comes right after Resolve the pull request, is read-only, and decides whether the review action runs", () => {
+  // 1.13.1: "Resolve the pull request" comes first, so a dispatch knows its PR; on pull_request it only copies the event's values.
+  const names = [...rendered.matchAll(/^ {6}- name: (.*)$/gm)].map((m) => m[1]);
+  assert.deepEqual(names.slice(0, 2), ["Resolve the pull request", "Detect self-edit"]);
   const s = rendered.slice(rendered.indexOf("- name: Detect self-edit"), rendered.indexOf("- name: Require CLAUDE_CODE_OAUTH_TOKEN"));
   assert.match(s, /id: self_edit/);
   assert.match(s, /GH_TOKEN: \$\{\{ github\.token \}\}/);

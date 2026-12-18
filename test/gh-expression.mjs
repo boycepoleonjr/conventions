@@ -1,6 +1,7 @@
 // A small evaluator for the part of the GitHub Actions expression language the synced workflows use in a job `if:` or
-// `concurrency.group`: literals, property and index access, ! == != && ||, parentheses, contains() and fromJSON().
-// Semantics follow https://docs.github.com/actions/learn-github-actions/expressions: string comparison and contains()
+// `concurrency.group`: literals, property and index access, the `.*` object filter, ! == != && ||, parentheses, contains(),
+// startsWith() and fromJSON().
+// Semantics follow https://docs.github.com/actions/learn-github-actions/expressions: string comparison, contains() and startsWith()
 // ignore case, a missing property is null, && and || return one of their operands, and null, false, 0, NaN and '' are
 // falsy. No dependencies, so the tests stay `node --test` only. It was checked against GitHub's own evaluator
 // (@actions/expressions) on the attribution scrub fixtures when it was written; it is not a general implementation.
@@ -13,7 +14,7 @@ function lex(src) {
     if (/\s/.test(c)) { i++; continue; }
     const two = src.slice(i, i + 2);
     if (["==", "!=", "&&", "||", "<=", ">="].includes(two)) { out.push({ t: "op", v: two }); i += 2; continue; }
-    if ("()[].,!<>".includes(c)) { out.push({ t: "op", v: c }); i++; continue; }
+    if ("()[].,!<>*".includes(c)) { out.push({ t: "op", v: c }); i++; continue; }
     if (c === "'") {
       let s = "";
       i++;
@@ -47,7 +48,8 @@ function parse(src) {
   const postfix = () => {
     let e = primary();
     for (;;) {
-      if (peek(".")) { p++; const t = toks[p++]; if (!t || t.t !== "id") throw new Error("expected a property name"); e = { k: "get", e, key: { k: "lit", v: t.v } }; }
+      if (peek(".") && toks[p + 1] && toks[p + 1].t === "op" && toks[p + 1].v === "*") { p += 2; e = { k: "star", e }; }
+      else if (peek(".")) { p++; const t = toks[p++]; if (!t || t.t !== "id") throw new Error("expected a property name"); e = { k: "get", e, key: { k: "lit", v: t.v } }; }
       else if (peek("[")) { p++; const key = or(); eat("]"); e = { k: "get", e, key }; }
       else return e;
     }
@@ -91,7 +93,12 @@ function looseEq(a, b) {
   }
   return num(a) === num(b);
 }
+// The `.*` filter makes an array of every element (array) or value (object); a property access on that array then maps over
+// it, as in `labels.*.name`. Plain arrays index as usual.
+const FILTERED = Symbol("filtered");
+const filtered = (items) => Object.assign(items, { [FILTERED]: true });
 function get(obj, key) {
+  if (Array.isArray(obj) && obj[FILTERED]) return filtered(obj.map((x) => get(x, key)));
   if (obj === null || typeof obj !== "object") return null;
   if (Array.isArray(obj)) return typeof key === "number" && key in obj ? obj[key] : null;
   const k = Object.keys(obj).find((x) => x.toLowerCase() === str(key).toLowerCase());
@@ -103,6 +110,7 @@ function run(n, ctx) {
     case "lit": return n.v;
     case "ctx": return get(ctx, n.name);
     case "get": return get(run(n.e, ctx), run(n.key, ctx));
+    case "star": { const v = run(n.e, ctx); return filtered(Array.isArray(v) ? [...v] : v && typeof v === "object" ? Object.values(v) : []); }
     case "not": return !truthy(run(n.e, ctx));
     case "==": return looseEq(run(n.l, ctx), run(n.r, ctx));
     case "!=": return !looseEq(run(n.l, ctx), run(n.r, ctx));
@@ -114,6 +122,7 @@ function run(n, ctx) {
         if (Array.isArray(a[0])) return a[0].some((x) => looseEq(x, a[1]));
         return str(a[0]).toLowerCase().includes(str(a[1]).toLowerCase());
       }
+      if (n.name === "startswith") return str(a[0]).toLowerCase().startsWith(str(a[1]).toLowerCase());
       if (n.name === "fromjson") return JSON.parse(str(a[0]));
       if (n.name === "format") return str(a[0]).replace(/\{(\d+)\}/g, (m, i) => str(a[1 + Number(i)]));
       throw new Error(`function ${n.name} is not supported here`);
