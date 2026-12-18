@@ -1,6 +1,6 @@
 # Handoff: runner selection for synced workflows (v1.13.0, CI-9)
 
-Branch `feat/ci-9-runner-selection`, PR into `main` (base v1.10.0, `786e80e`), opened ready for review. The PR is the source of truth for status. Not tagged; `v1` has not moved; no sync PRs opened in other repos.
+Branch `feat/ci-9-runner-selection`, PR https://github.com/boycepoleonjr/conventions/pull/31 into `main` (base v1.10.0, `786e80e`), opened ready for review. The PR is the source of truth for status. Not tagged; `v1` has not moved; no sync PRs opened in other repos.
 
 ## State
 
