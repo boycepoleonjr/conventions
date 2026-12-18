@@ -520,3 +520,60 @@ test("pr.draft: anything but true or false is a usage error (exit 3) and writes 
     assert.equal(readF(repo, "AGENTS.md"), before);
   }
 });
+
+// 1.10.0: `ci_cost.recommend` (default true) puts the CI cost rule (STANDARD CI-8) in the agents-core block; false drops it.
+const CI_COST_START = "- CI cost (STANDARD CI-8): heavy `pull_request` jobs (build, e2e, deploy previews) skip draft PRs with `if: github.event.pull_request.draft == false`";
+function setCiCost(repo, v) {
+  const cfg = JSON.parse(readF(repo, ".conventions.json"));
+  if (v === undefined) delete cfg.ci_cost; else cfg.ci_cost = v;
+  write(repo, ".conventions.json", JSON.stringify(cfg, null, 2) + "\n");
+}
+const coreBlock = (text) => text.match(/<!-- conventions:begin agents-core -->([\s\S]*?)<!-- conventions:end agents-core -->/)[1];
+
+test("ci_cost: on by default, the rule is one line in the agents-core block, before the Standard link", () => {
+  const repo = nodeRepo();
+  assert.equal(sync(repo, ["--init"]).code, 0);
+  assert.equal(JSON.parse(readF(repo, ".conventions.json")).ci_cost, undefined, "init does not write the setting");
+  const core = coreBlock(readF(repo, "AGENTS.md"));
+  assert.equal(core.split("\n").filter((l) => l.startsWith(CI_COST_START)).length, 1);
+  assert.match(core, /`ready_for_review`/);
+  assert.match(core, /`cancel-in-progress` for PR runs only/);
+  assert.match(core, /Never rename a job or check that branch protection requires\.\n- Standard: /);
+  for (const v of [{ recommend: true }, {}, undefined]) {
+    setCiCost(repo, v);
+    const r = sync(repo, ["--check"]);
+    assert.equal(r.code, 0, `ci_cost=${JSON.stringify(v)}: no drift\n${r.out}`);
+  }
+});
+
+test("ci_cost.recommend false: the line is dropped (no blank line left), the block is an UPDATE, true restores it", () => {
+  const repo = nodeRepo();
+  assert.equal(sync(repo, ["--init"]).code, 0);
+  setCiCost(repo, { recommend: false });
+  const check = sync(repo, ["--check"]);
+  assert.equal(check.code, 1);
+  assert.match(check.out, /UPDATE\s+AGENTS\.md/);
+  assert.doesNotMatch(check.out, /CONFLICT/);
+  assert.equal(sync(repo).code, 0);
+  const agents = readF(repo, "AGENTS.md");
+  assert.ok(!agents.includes("CI cost"), "line removed");
+  assert.match(agents, /declares `environment:`; a new deploy branch .* at workflow level\.\n- Standard: /);
+  assert.ok(!/\n\n\n/.test(agents));
+  assert.equal(sync(repo, ["--check"]).code, 0, "stable after the sync");
+  setCiCost(repo, { recommend: true });
+  assert.equal(sync(repo).code, 0);
+  assert.ok(readF(repo, "AGENTS.md").includes(CI_COST_START));
+});
+
+test("ci_cost: anything but an object with recommend true or false is a usage error (exit 3) and writes nothing", () => {
+  for (const [v, msg] of [[{ recommend: "false" }, /ci_cost\.recommend must be true or false/], [{ recommend: 0 }, /ci_cost\.recommend must be true or false/], [{ recommend: null }, /ci_cost\.recommend must be true or false/], [false, /ci_cost must be an object/], [null, /ci_cost must be an object/], [["recommend"], /ci_cost must be an object/]]) {
+    const repo = nodeRepo();
+    assert.equal(sync(repo, ["--init"]).code, 0);
+    setCiCost(repo, v);
+    const before = readF(repo, "AGENTS.md");
+    const r = sync(repo);
+    assert.equal(r.code, 3, `${JSON.stringify(v)}\n${r.out}`);
+    assert.match(r.out, msg);
+    assert.equal(readF(repo, "AGENTS.md"), before);
+  }
+});
