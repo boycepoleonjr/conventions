@@ -7,6 +7,7 @@ permissions:
   contents: read
 jobs:
   test:
+    # Literal ubuntu-latest (STANDARD CI-9): this repository is public, and CI_RUNS_ON must never be set on a public repo.
     runs-on: ubuntu-latest
     strategy:
       matrix:

@@ -9,7 +9,8 @@ on:
 permissions: {}
 jobs:
   drift:
-    runs-on: ubuntu-latest
+    # Runner (STANDARD CI-9): ubuntu-latest unless the CI_RUNS_ON Actions variable is set (README, "Runner selection").
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     permissions:
       contents: read
     steps:

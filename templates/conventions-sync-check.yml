@@ -12,7 +12,8 @@ jobs:
   sync-check:
     # The job name is the check name a repo requires in branch protection (STANDARD CI-6, README). Keep it stable.
     name: Conventions sync check
-    runs-on: ubuntu-latest
+    # Runner (STANDARD CI-9): ubuntu-latest unless the CI_RUNS_ON Actions variable is set (README, "Runner selection").
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     permissions:
       contents: read
     steps:
