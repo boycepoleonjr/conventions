@@ -75,7 +75,7 @@ The Claude review workflow (`claude-review`, CI-4) reads optional repo-specific 
 { "claude_review": { "focus": "Check RLS policies on every new table.\nFlag any new public route without auth." } }
 ```
 
-It also reads the repo's integration branch, whose PRs into the default branch are release PRs (see "Release and sync PRs opened by github-actions[bot]" below). Unset, it is `dependabot_target_branch` if that is set, else `staging`. It must be a plain branch name (letters, digits, `.`, `_`, `-`, `/`); anything else is a usage error and nothing is written:
+It also reads the repo's integration branch: a PR from it into the default branch is a release PR, and a PR from the default branch into it is a sync PR (see "Release and sync PRs opened by github-actions[bot]" below). Unset, it is `dependabot_target_branch` if that is set, else `staging`. It must be a plain branch name (letters, digits, `.`, `_`, `-`, `/`); anything else is a usage error and nothing is written:
 
 ```json
 { "claude_review": { "integration_branch": "develop" } }
@@ -202,9 +202,12 @@ In sync PRs, put the update to `claude-code-review.yml` in its own tiny PR. The 
 
 Since 1.13.1 the Claude review skips a PR authored by `github-actions[bot]` only when it is not a release or sync PR. It reviews one when any of these holds:
 
-- its head branch is the integration branch (`claude_review.integration_branch`, default `staging`), as in a `staging` into `main` release PR;
-- its head branch starts with `release/` or `sync/`;
+- it is a release PR: base is the default branch and head is the integration branch (`claude_review.integration_branch`, default `staging`), as in base `main`, head `staging`;
+- it is a sync PR: base is the integration branch and head is the default branch, as in base `staging`, head `main`;
+- its head branch starts with `release/` or `sync/` (any base);
 - it has the `release-sync` label.
+
+The default branch is the event's `repository.default_branch`, not a fixed name. A `github-actions[bot]` PR from `staging` into any other base, or from `main` into any other base, is skipped.
 
 Dependabot and Renovate PRs are still always skipped, and so are drafts and fork PRs. Branch names and the label compare without case, as GitHub expressions do. A label added after a run takes effect at the next run (a push, a reopen or a dispatch); `labeled` is not a trigger, because a label event would cancel a review in progress.
 

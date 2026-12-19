@@ -13,12 +13,16 @@ Done and verified locally. Waiting on CI and Boyce's review. Spec: `docs/specs/2
 
 ## What I checked
 
-- `node --test test/*.test.mjs`: 298 pass, 0 fail on Node 22.23.5 and Node 20.20.2 (270 before, 28 new).
+- `node --test test/*.test.mjs`: 301 pass, 0 fail on Node 22.23.5 and Node 20.20.2 (270 before, 31 new).
 - The CI Prettier step reproduced on a synced temp repo: clean; `--check` 0 to write.
 - actionlint 1.7.7 with shellcheck 0.12.0 on the rendered workflow: exit 0.
-- GitHub's `@actions/expressions` 0.3.62 against `test/gh-expression.mjs` on the new `if:` and concurrency group: 5,760 contexts, 0 differences (scratch only).
-- 17 mutations of the template and sync script (each rule of the `if:`, each check of the resolve and restore steps, `allowed_bots`, the verify env, the sync fallback): each fails at least one test.
+- GitHub's `@actions/expressions` 0.3.62 against `test/gh-expression.mjs` on the new `if:` and concurrency group: 57,600 contexts (bases and two default branches included), 0 differences (scratch only).
+- 26 mutations of the template and sync script (each rule of the `if:`, including the base checks of the release and sync rules, each check of the resolve and restore steps, `allowed_bots`, the verify env, the sync fallback, echoing `pr_number`): each fails at least one test.
 - Upgrade from 1.10.0 with a bumped checkout ref: `UPDATE` of the workflow and the lock, 0 conflicts, ref kept, `--check` clean after.
+
+## Follow-up on 2026-12-19
+
+Boyce asked for the approved spec exactly: for `github-actions[bot]` PRs, a release PR (base the default branch, head the integration branch), a sync PR (base the integration branch, head the default branch), a `release/*` or `sync/*` head, or the `release-sync` label. The first commit accepted the integration branch as head into any base and had no sync PR rule. The `if:` now uses `github.event.repository.default_branch`; "Resolve the pull request" applies the same rules with `DEFAULT_BRANCH` from the same payload field and fails loudly if it is empty. The "Base check" decision is settled and dropped from the PR.
 
 ## What I could not verify
 

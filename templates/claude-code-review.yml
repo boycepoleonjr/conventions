@@ -32,10 +32,11 @@ concurrency:
 jobs:
   claude-review:
     # Skip drafts, fork PRs (no secrets or OIDC), dependabot and renovate authors, and github-actions authors unless the PR is
-    # a release or sync PR, as a skipped job, not a failure. A github-actions[bot] PR is reviewed when its head branch is the
-    # integration branch (claude_review.integration_branch in .conventions.json; it promotes into the default branch), its
-    # head branch starts with release/ or sync/, or it has the release-sync label. A dispatch is checked against the same
-    # rules by "Resolve the pull request" below, which fails loudly instead, because a dispatch cannot be skipped.
+    # a release or sync PR, as a skipped job, not a failure. A github-actions[bot] PR is reviewed when it goes from the
+    # integration branch (claude_review.integration_branch in .conventions.json) into the default branch (the release PR,
+    # e.g. staging into main), or from the default branch into the integration branch (the sync PR, e.g. main into staging),
+    # or its head branch starts with release/ or sync/, or it has the release-sync label. A dispatch is checked against the
+    # same rules by "Resolve the pull request" below, which fails loudly instead, because a dispatch cannot be skipped.
     # A skipped required check is not a pass everywhere: durable-agent treats a skipped required check as blocking.
     if: >-
       github.event_name != 'pull_request' || (
@@ -43,7 +44,10 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository &&
       !contains(fromJSON('["dependabot[bot]", "renovate[bot]"]'), github.event.pull_request.user.login) && (
       github.event.pull_request.user.login != 'github-actions[bot]' ||
-      github.event.pull_request.head.ref == '{{claude_review_integration_branch}}' ||
+      (github.event.pull_request.base.ref == github.event.repository.default_branch &&
+      github.event.pull_request.head.ref == '{{claude_review_integration_branch}}') ||
+      (github.event.pull_request.base.ref == '{{claude_review_integration_branch}}' &&
+      github.event.pull_request.head.ref == github.event.repository.default_branch) ||
       startsWith(github.event.pull_request.head.ref, 'release/') ||
       startsWith(github.event.pull_request.head.ref, 'sync/') ||
       contains(github.event.pull_request.labels.*.name, 'release-sync')))
@@ -57,7 +61,9 @@ jobs:
     steps:
       # The PR this run reviews. On pull_request it is the event's PR, and the job if: above already decided. On a dispatch it
       # is pr_number, or the one open PR whose head is the dispatched branch, and it must pass the job if: rules: open, not a
-      # draft, head in this repo, not Dependabot or Renovate, and a github-actions[bot] PR only if it is a release or sync PR.
+      # draft, head in this repo, not Dependabot or Renovate, and a github-actions[bot] PR only if it is a release or sync PR
+      # (integration branch into the default branch, the default branch into the integration branch, release/* or sync/*
+      # heads, or the release-sync label).
       # A workflow_dispatch must run on the PR's head commit, so the check run it makes is the PR's. GET only; fail loudly.
       - name: Resolve the pull request
         id: pr
@@ -72,11 +78,16 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
           RUN_SHA: ${{ github.sha }}
           INTEGRATION_BRANCH: "{{claude_review_integration_branch}}"
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
           if [ "$EVENT_NAME" = "pull_request" ]; then
             { echo "number=$EVENT_PR_NUMBER"; echo "head_sha=$EVENT_HEAD_SHA"; echo "checkout_ref="; } >> "$GITHUB_OUTPUT"
             exit 0
+          fi
+          if [ -z "$DEFAULT_BRANCH" ]; then
+            echo "::error::The event payload has no repository default branch, so the release and sync PR rules cannot be checked."
+            exit 1
           fi
           if [ -n "$REQUESTED_PR" ]; then
             if ! [[ "$REQUESTED_PR" =~ ^[1-9][0-9]{0,9}$ ]]; then
@@ -107,14 +118,17 @@ jobs:
           # The rules of the job if:, with its case-insensitive comparisons.
           if ! reason=$(printf '%s' "$pr" | jq -r '
             def lc: ascii_downcase;
-            (.user.login // "" | lc) as $author | (.head.ref // "" | lc) as $head |
+            (.user.login // "" | lc) as $author | (.head.ref // "" | lc) as $head | (.base.ref // "" | lc) as $base |
+            (env.INTEGRATION_BRANCH | lc) as $integration | (env.DEFAULT_BRANCH | lc) as $default |
             if .state != "open" then "it is not open"
             elif .draft != false then "it is a draft"
             elif (.head.repo.full_name // "" | lc) != (env.REPO | lc) then "its head branch is not in this repository"
             elif $author == "dependabot[bot]" or $author == "renovate[bot]" then "Dependabot and Renovate PRs are not reviewed"
-            elif $author == "github-actions[bot]" and $head != (env.INTEGRATION_BRANCH | lc) and ($head | startswith("release/") | not)
-              and ($head | startswith("sync/") | not) and (any(.labels[]?; (.name // "" | lc) == "release-sync") | not)
-            then "github-actions[bot] PRs are reviewed only from the integration branch, release/* or sync/*, or with the release-sync label"
+            elif $author == "github-actions[bot]"
+              and (($base == $default and $head == $integration) | not) and (($base == $integration and $head == $default) | not)
+              and ($head | startswith("release/") | not) and ($head | startswith("sync/") | not)
+              and (any(.labels[]?; (.name // "" | lc) == "release-sync") | not)
+            then "github-actions[bot] PRs are reviewed only as release PRs (integration branch into the default branch), sync PRs (the default branch into the integration branch), from release/* or sync/*, or with the release-sync label"
             else "ok" end'); then
             echo "::error::Could not parse PR #$number."
             exit 1

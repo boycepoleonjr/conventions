@@ -46,28 +46,36 @@ function stepScript(text, name) {
 // ---------------------------------------------------------------------------------------------------------------------
 // The decision table. One reference function says which PRs are reviewed; the job if: and the dispatch check must agree.
 // ---------------------------------------------------------------------------------------------------------------------
-function shouldReview(pr, integration = "staging") {
+// The approved spec for github-actions[bot] PRs: release PR (integration branch into the default branch), sync PR (the default
+// branch into the integration branch), a release/* or sync/* head into any base, or the release-sync label. Comparisons ignore
+// case, as GitHub expressions do.
+const DEFAULT = "main";
+function shouldReview(pr, integration = "staging", defaultBranch = DEFAULT) {
   if (pr.draft !== false) return false;
   if ((pr.head.repo?.full_name ?? "").toLowerCase() !== REPO) return false;
   const author = pr.user.login.toLowerCase();
   if (author === "dependabot[bot]" || author === "renovate[bot]") return false;
   if (author !== "github-actions[bot]") return true;
   const head = pr.head.ref.toLowerCase();
-  return head === integration.toLowerCase() || head.startsWith("release/") || head.startsWith("sync/") || pr.labels.some((l) => l.name.toLowerCase() === "release-sync");
+  const base = pr.base.ref.toLowerCase();
+  const [i, d] = [integration.toLowerCase(), defaultBranch.toLowerCase()];
+  return (base === d && head === i) || (base === i && head === d) || head.startsWith("release/") || head.startsWith("sync/") || pr.labels.some((l) => l.name.toLowerCase() === "release-sync");
 }
 const AUTHORS = ["octocat", "durable-agent-bot[bot]", "cursor[bot]", "github-actions[bot]", "GitHub-Actions[bot]", "dependabot[bot]", "renovate[bot]"];
 const HEADS = ["feature/x", "staging", "Staging", "release/1.2", "sync/conventions-1.13.1", "releases/x", "staging-old", "presync/x", "main"];
 const LABELS = [[], ["release-sync"], ["Release-Sync", "deploy"], ["release"], ["sync"]];
-const pr = ({ number = 7, login = "octocat", ref = "feature/x", labels = [], draft = false, repo = REPO, state = "open", sha = SHA } = {}) => ({
+const BASES = ["main", "Main", "staging", "develop"];
+const pr = ({ number = 7, login = "octocat", ref = "feature/x", base = DEFAULT, labels = [], draft = false, repo = REPO, state = "open", sha = SHA } = {}) => ({
   number,
   state,
   draft,
   user: { login, type: login.endsWith("[bot]") ? "Bot" : "User" },
   head: { ref, sha, repo: repo === null ? null : { full_name: repo } },
-  base: { ref: "main" },
+  base: { ref: base, repo: { full_name: REPO, default_branch: DEFAULT } },
   labels: labels.map((name) => ({ name })),
 });
-const prEvent = (p) => ({ github: { event_name: "pull_request", repository: REPO, event: { action: "opened", pull_request: p } } });
+const prEvent = (p) => ({ github: { event_name: "pull_request", repository: REPO, event: { action: "opened", pull_request: p, repository: { full_name: REPO, default_branch: DEFAULT } } } });
+const describe = (p) => `${p.user.login} ${p.base.ref}<-${p.head.ref} [${p.labels.map((l) => l.name)}] draft=${p.draft} head=${p.head.repo?.full_name} ${p.state}`;
 
 test("job if: reviews exactly the PRs of the decision table (pull_request events)", () => {
   const cond = jobIf(rendered);
@@ -75,16 +83,17 @@ test("job if: reviews exactly the PRs of the decision table (pull_request events
   let cases = 0;
   for (const login of AUTHORS)
     for (const ref of HEADS)
-      for (const labels of LABELS)
-        for (const draft of [false, true])
-          for (const repo of [REPO, "O/R", "fork/r", null]) {
-            const p = pr({ login, ref, labels, draft, repo });
-            const got = truthy(evaluate(cond, prEvent(p)));
-            assert.equal(got, shouldReview(p), `${login} ${ref} [${labels}] draft=${draft} head=${repo}`);
-            cases++;
-            if (got) reviewed++;
-          }
-  assert.equal(cases, AUTHORS.length * HEADS.length * LABELS.length * 2 * 4);
+      for (const base of BASES)
+        for (const labels of LABELS)
+          for (const draft of [false, true])
+            for (const repo of [REPO, "O/R", "fork/r", null]) {
+              const p = pr({ login, ref, base, labels, draft, repo });
+              const got = truthy(evaluate(cond, prEvent(p)));
+              assert.equal(got, shouldReview(p), describe(p));
+              cases++;
+              if (got) reviewed++;
+            }
+  assert.equal(cases, AUTHORS.length * HEADS.length * BASES.length * LABELS.length * 2 * 4);
   assert.ok(reviewed > 100 && reviewed < cases / 2, `a real mix of outcomes (${reviewed} of ${cases} reviewed)`);
 });
 
@@ -92,12 +101,18 @@ test("job if: the cases the change is for", () => {
   const cond = jobIf(rendered);
   const on = (o) => truthy(evaluate(cond, prEvent(pr(o))));
   // Reviewed now: github-actions[bot] release and sync PRs.
-  assert.equal(on({ login: "github-actions[bot]", ref: "staging" }), true, "staging -> main release PR (lumn-web-app 693)");
-  assert.equal(on({ login: "github-actions[bot]", ref: "release/2026-12-18" }), true);
-  assert.equal(on({ login: "github-actions[bot]", ref: "sync/conventions" }), true);
-  assert.equal(on({ login: "github-actions[bot]", ref: "chore/bump", labels: ["release-sync"] }), true);
+  assert.equal(on({ login: "github-actions[bot]", base: "main", ref: "staging" }), true, "release PR: base main, head staging (lumn-web-app 693)");
+  assert.equal(on({ login: "github-actions[bot]", base: "staging", ref: "main" }), true, "sync PR: base staging, head main");
+  assert.equal(on({ login: "github-actions[bot]", base: "main", ref: "release/2026-12-18" }), true);
+  assert.equal(on({ login: "github-actions[bot]", base: "staging", ref: "release/2026-12-18" }), true, "release/* into any base");
+  assert.equal(on({ login: "github-actions[bot]", base: "develop", ref: "sync/conventions" }), true, "sync/* into any base");
+  assert.equal(on({ login: "github-actions[bot]", base: "develop", ref: "chore/bump", labels: ["release-sync"] }), true, "the label, any branches");
   // Still skipped.
   assert.equal(on({ login: "github-actions[bot]", ref: "chore/update-lockfile" }), false, "other github-actions[bot] PRs");
+  assert.equal(on({ login: "github-actions[bot]", base: "develop", ref: "staging" }), false, "staging into a base that is not the default branch");
+  assert.equal(on({ login: "github-actions[bot]", base: "staging", ref: "staging-old" }), false, "into staging from a branch that is not the default branch");
+  assert.equal(on({ login: "github-actions[bot]", base: "develop", ref: "main" }), false, "main into a base that is not the integration branch");
+  assert.equal(on({ login: "github-actions[bot]", base: "main", ref: "main" }), false);
   assert.equal(on({ login: "dependabot[bot]", ref: "staging" }), false, "Dependabot, even from the integration branch");
   assert.equal(on({ login: "dependabot[bot]", ref: "release/x", labels: ["release-sync"] }), false, "Dependabot, even labelled");
   assert.equal(on({ login: "renovate[bot]", ref: "sync/x", labels: ["release-sync"] }), false, "Renovate, even labelled");
@@ -110,10 +125,23 @@ test("job if: the cases the change is for", () => {
 
 test("job if: the integration branch comes from the render; another repo's branch name is not special", () => {
   const develop = jobIf(renderWith("develop"));
-  const on = (cond, ref) => truthy(evaluate(cond, prEvent(pr({ login: "github-actions[bot]", ref }))));
-  assert.equal(on(develop, "develop"), true);
-  assert.equal(on(develop, "staging"), false);
-  assert.equal(on(develop, "release/1"), true, "release/* does not depend on the integration branch");
+  const on = (cond, base, ref) => truthy(evaluate(cond, prEvent(pr({ login: "github-actions[bot]", base, ref }))));
+  assert.equal(on(develop, "main", "develop"), true);
+  assert.equal(on(develop, "develop", "main"), true);
+  assert.equal(on(develop, "main", "staging"), false);
+  assert.equal(on(develop, "staging", "main"), false);
+  assert.equal(on(develop, "main", "release/1"), true, "release/* does not depend on the integration branch");
+});
+
+test("job if: the default branch is the event's repository.default_branch, not a fixed name", () => {
+  const cond = jobIf(rendered);
+  const withDefault = (p, default_branch) => truthy(evaluate(cond, { github: { event_name: "pull_request", repository: REPO, event: { pull_request: p, repository: { default_branch } } } }));
+  assert.equal(withDefault(pr({ login: "github-actions[bot]", base: "trunk", ref: "staging" }), "trunk"), true, "release PR into trunk");
+  assert.equal(withDefault(pr({ login: "github-actions[bot]", base: "staging", ref: "trunk" }), "trunk"), true, "sync PR from trunk");
+  assert.equal(withDefault(pr({ login: "github-actions[bot]", base: "main", ref: "staging" }), "trunk"), false, "main is not special when the default is trunk");
+  assert.equal(withDefault(pr({ login: "github-actions[bot]", base: "staging", ref: "main" }), "trunk"), false);
+  assert.match(cond, /github\.event\.pull_request\.base\.ref == github\.event\.repository\.default_branch &&/);
+  assert.match(cond, /github\.event\.pull_request\.head\.ref == github\.event\.repository\.default_branch\)/);
 });
 
 test("job if: a dispatch always starts the job; its PR is checked by Resolve the pull request", () => {
@@ -154,7 +182,7 @@ esac
     { mode: 0o755 },
   );
   fs.writeFileSync(path.join(dir, "resolve.sh"), script);
-  const base = { PATH: `${dir}/bin:${process.env.PATH}`, GH_TOKEN: "x", REPO, EVENT_NAME: "workflow_dispatch", EVENT_PR_NUMBER: "", EVENT_HEAD_SHA: "", REQUESTED_PR: "", REF_TYPE: "branch", REF_NAME: "staging", RUN_SHA: SHA, INTEGRATION_BRANCH: "staging", GITHUB_OUTPUT: path.join(dir, "output") };
+  const base = { PATH: `${dir}/bin:${process.env.PATH}`, GH_TOKEN: "x", REPO, EVENT_NAME: "workflow_dispatch", EVENT_PR_NUMBER: "", EVENT_HEAD_SHA: "", REQUESTED_PR: "", REF_TYPE: "branch", REF_NAME: "staging", RUN_SHA: SHA, INTEGRATION_BRANCH: "staging", DEFAULT_BRANCH: DEFAULT, GITHUB_OUTPUT: path.join(dir, "output") };
   const r = spawnSync("bash", [path.join(dir, "resolve.sh")], { encoding: "utf8", env: { ...base, ...env } });
   const output = Object.fromEntries(fs.readFileSync(path.join(dir, "output"), "utf8").split("\n").filter(Boolean).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
   return { code: r.status, out: r.stdout + r.stderr, output, args: fs.readFileSync(path.join(dir, "gh-args"), "utf8").split("\n").filter(Boolean) };
@@ -170,7 +198,7 @@ test("resolve: the step is first, read-only, fed only through env, and has no if
   const calls = script.match(/\bgh api [^\n]*/g) || [];
   assert.equal(calls.length, 2, "two GETs: the open PRs of a branch, and one PR");
   assert.ok(!/(-X|--method|\s-f\b|\s-F\b|--field|--input)/.test(script), "GET only");
-  assert.match(block, /INTEGRATION_BRANCH: "staging"\n/);
+  assert.match(block, /INTEGRATION_BRANCH: "staging"\n {10}DEFAULT_BRANCH: \$\{\{ github\.event\.repository\.default_branch \}\}\n/);
 });
 
 test("resolve: pull_request copies the event's PR and head SHA, with no API call and no checkout ref", () => {
@@ -264,13 +292,15 @@ test("resolve: a dispatch reviews exactly the PRs the job if: reviews (same tabl
   const script = stepScript(rendered, "Resolve the pull request");
   const cond = jobIf(rendered);
   const cases = [];
-  for (const login of AUTHORS) for (const ref of HEADS) for (const labels of LABELS) cases.push(pr({ login, ref, labels }));
+  // Every base, head and label for github-actions[bot] (where the rules differ); one base and no label for other authors.
+  for (const login of ["github-actions[bot]", "GitHub-Actions[bot]"]) for (const ref of HEADS) for (const base of BASES) for (const labels of LABELS) cases.push(pr({ login, ref, base, labels }));
+  for (const login of AUTHORS.filter((a) => !/github-actions/i.test(a))) for (const ref of HEADS) cases.push(pr({ login, ref, base: "staging" }), pr({ login, ref, labels: ["release-sync"] }));
   cases.push(pr({ draft: true }), pr({ login: "github-actions[bot]", ref: "staging", draft: true }), pr({ repo: "fork/r" }), pr({ repo: null }), pr({ repo: "O/R" }), pr({ state: "closed" }));
   for (const p of cases) {
     const r = runResolve({ script, env: { REQUESTED_PR: "7", REF_NAME: p.head.ref }, prs: { 7: p } });
     const expected = p.state === "open" && truthy(evaluate(cond, prEvent(p)));
     assert.equal(expected, p.state === "open" && shouldReview(p));
-    assert.equal(r.code === 0, expected, `${p.user.login} ${p.head.ref} [${p.labels.map((l) => l.name)}] draft=${p.draft} head=${p.head.repo?.full_name} ${p.state}: ${r.out}`);
+    assert.equal(r.code === 0, expected, `${describe(p)}: ${r.out}`);
     if (!expected) assert.match(r.out, /::error::PR #7 is not reviewed by this workflow: /);
   }
 });
@@ -281,7 +311,28 @@ test("resolve: the reason names the rule that failed", () => {
   assert.match(reason({ draft: true }), /it is a draft\./);
   assert.match(reason({ repo: "fork/r" }), /its head branch is not in this repository\./);
   assert.match(reason({ login: "dependabot[bot]" }), /Dependabot and Renovate PRs are not reviewed\./);
-  assert.match(reason({ login: "github-actions[bot]", ref: "chore/x" }), /github-actions\[bot\] PRs are reviewed only from the integration branch, release\/\* or sync\/\*, or with the release-sync label\./);
+  const notRelease = /github-actions\[bot\] PRs are reviewed only as release PRs \(integration branch into the default branch\), sync PRs \(the default branch into the integration branch\), from release\/\* or sync\/\*, or with the release-sync label\./;
+  assert.match(reason({ login: "github-actions[bot]", ref: "chore/x" }), notRelease);
+  assert.match(reason({ login: "github-actions[bot]", base: "develop", ref: "staging" }), notRelease);
+});
+
+test("resolve: a dispatch without the repository's default branch in its payload fails loudly before any API call", () => {
+  const r = runResolve({ env: { REQUESTED_PR: "7", DEFAULT_BRANCH: "" }, prs: { 7: pr({ login: "github-actions[bot]", ref: "staging" }) } });
+  assert.equal(r.code, 1);
+  assert.match(r.out, /::error::The event payload has no repository default branch/);
+  assert.deepEqual(r.args, []);
+  // A pull_request run does not need it: the job if: already decided.
+  const pull = runResolve({ env: { EVENT_NAME: "pull_request", EVENT_PR_NUMBER: "7", EVENT_HEAD_SHA: SHA, DEFAULT_BRANCH: "" } });
+  assert.equal(pull.code, 0, pull.out);
+});
+
+test("resolve: the dispatch default branch comes from the payload, so a repo whose default is trunk works", () => {
+  const p = { ...pr({ number: 9, login: "github-actions[bot]", base: "trunk", ref: "staging" }) };
+  const ok = runResolve({ env: { REQUESTED_PR: "9", DEFAULT_BRANCH: "trunk" }, prs: { 9: p } });
+  assert.equal(ok.code, 0, ok.out);
+  const wrong = runResolve({ env: { REQUESTED_PR: "9", DEFAULT_BRANCH: "main" }, prs: { 9: p } });
+  assert.equal(wrong.code, 1);
+  assert.match(wrong.out, /is not reviewed by this workflow/);
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -492,7 +543,13 @@ function syncedRepo(cfg) {
   const wf = path.join(repo, ".github/workflows/claude-code-review.yml");
   return { code: r.status, out: r.stdout + r.stderr, text: fs.existsSync(wf) ? fs.readFileSync(wf, "utf8") : "" };
 }
-const branchesIn = (text) => ({ ifBranch: jobIf(text).match(/head\.ref == '([^']*)'/)[1], envBranch: text.match(/INTEGRATION_BRANCH: "([^"]*)"/)[1] });
+// The rendered integration branch appears twice in the if: (release head, sync base) and once in the resolve step's env.
+const branchesIn = (text) => {
+  const inIf = [...jobIf(text).matchAll(/(?:head|base)\.ref == '([^']*)'/g)].map((m) => m[1]);
+  assert.equal(inIf.length, 2, "release-PR head and sync-PR base");
+  assert.equal(inIf[0], inIf[1]);
+  return { ifBranch: inIf[0], envBranch: text.match(/INTEGRATION_BRANCH: "([^"]*)"/)[1] };
+};
 
 test("sync: the integration branch defaults to staging, falls back to dependabot_target_branch, and claude_review.integration_branch wins", () => {
   for (const [cfg, expected] of [
