@@ -194,9 +194,9 @@ Things to know before applying them:
 
 ## PRs that edit the review workflow
 
-`claude-code-action` refuses to run when a PR changes `.github/workflows/claude-code-review.yml`, so Claude cannot review that PR. The synced workflow detects it from the PR file list, skips the action, and fails the check with an explanation unless a repository admin has commented a line exactly `review-waiver: <HEAD_SHA>` for the current head commit, after an independent review. The commenter must be a human user and either the repository owner (`author_association` OWNER, on a repo owned by a user account) or someone whose permission on the repo is `admin` (looked up with a GET of `repos/<repo>/collaborators/<login>/permission`; owners of an organization are MEMBER, so they pass through that lookup). If the lookup fails, the check fails. A waiver for an older commit, from a bot, or from anyone with less than admin permission (write, maintain, triage, read) does not count, so every push needs a new one. The first sync PR in a repo that changes `claude-code-review.yml` needs one waiver.
+`claude-code-action` refuses to run when a PR changes `.github/workflows/claude-code-review.yml`, so Claude cannot review that PR. The synced workflow detects it from the PR file list, skips the action, and passes the check with a warning that no Claude review ran. Since 1.11.1 no `review-waiver` comment is needed (owner decision 2026-12-21); review such a PR yourself before merging, because the check no longer stops it.
 
-In sync PRs, put the update to `claude-code-review.yml` in its own tiny PR. The rest of the sync then gets a real Claude review, and only the small workflow PR needs the waiver. For example: run `sync.mjs --repo . --only claude-review` for the tiny PR, get the waiver and merge it, then run a full `sync.mjs --repo .` on a fresh branch from `main` for everything else.
+In sync PRs you can still put the update to `claude-code-review.yml` in its own tiny PR (`sync.mjs --repo . --only claude-review`), so the rest of the sync gets a real Claude review.
 
 ## Release and sync PRs opened by github-actions[bot]
 
@@ -223,7 +223,7 @@ gh workflow run claude-code-review.yml --ref staging
 
 A dispatch follows the same rules as a `pull_request` run. If the PR is closed, a draft, from a fork, from Dependabot or Renovate, or a `github-actions[bot]` PR that is not a release or sync PR, or if the head moved since the dispatch, the run fails with the reason (it cannot be a skipped job). A dispatch sent with `GITHUB_TOKEN` runs as `github-actions[bot]`, which is why `github-actions` is in the workflow's `allowed_bots`. A dispatch has no inline comment tool (claude-code-action adds it for PR events only), so the reviewer puts its findings in the summary comment. claude-code-action also restores `.claude/`, `CLAUDE.md`, `AGENTS.md` and the other config paths from the base branch only for PR events, so on a dispatch the workflow does it in its own step before the review, with the PR's versions under `.claude-pr/`.
 
-Luminon-Gaming/lumn-web-app: its `release-checks` workflow (lumn-web-app PR 690) already dispatches `pr-checks.yml` and `promote-gate.yml` on `staging` once per staging tip. After this release reaches lumn-web-app, adding `claude-code-review.yml` to its `DISPATCH_WORKFLOWS` gives the release PR a `claude-review` check on each new head. A release PR whose diff includes `claude-code-review.yml` (a conventions sync that reached `staging`) is a self-edit PR like any other and needs a `review-waiver`.
+Luminon-Gaming/lumn-web-app: its `release-checks` workflow (lumn-web-app PR 690) already dispatches `pr-checks.yml` and `promote-gate.yml` on `staging` once per staging tip. After this release reaches lumn-web-app, adding `claude-code-review.yml` to its `DISPATCH_WORKFLOWS` gives the release PR a `claude-review` check on each new head. A release PR whose diff includes `claude-code-review.yml` (a conventions sync that reached `staging`) is a self-edit PR like any other: its check passes with a warning and no Claude review, so review it yourself.
 
 ## Deploy secrets lint
 

@@ -9,7 +9,7 @@ Done and verified locally. Waiting on CI and Boyce's review. Spec: `docs/specs/2
 - `templates/claude-code-review.yml`: new job `if:`, `workflow_dispatch` and `repository_dispatch` triggers, concurrency that works for dispatches, first step "Resolve the pull request", dispatch-only "Restore Claude config from the base branch", `allowed_bots` adds `github-actions`, prompt and later steps read the PR from the resolve step.
 - `scripts/sync.mjs`: `claude_review.integration_branch` (default `dependabot_target_branch`, else `staging`).
 - Docs: README "Release and sync PRs opened by github-actions[bot]" and the option, STANDARD CI-4, CHANGELOG 1.13.1, VERSION.
-- Version: 1.13.1. Open PRs claim 1.11.0 (#30), 1.12.0 (#28, renumber pending) and 1.13.0 (#31). If the merge order changes, renumber `VERSION` and the CHANGELOG heading together.
+- Version: 1.13.1. `main` is at 1.11.1 (#30 shipped 1.11.0, #33 shipped 1.11.1); open PRs claim 1.12.0 (#28, renumber pending) and 1.13.0 (#31). If the merge order changes, renumber `VERSION` and the CHANGELOG heading together.
 
 ## What I checked
 
@@ -32,7 +32,7 @@ Boyce asked for the approved spec exactly: for `github-actions[bot]` PRs, a rele
 
 1. CI green, Boyce's review. Never merge from a session.
 2. Release: tag `v1.13.1`, move `v1` (Aside, after merge).
-3. lumn-web-app: sync `claude-code-review.yml` alone (`sync.mjs --repo . --only claude-review`, self-edit PR, `review-waiver`), then a lumn-web-app PR that adds `claude-code-review.yml` to `DISPATCH_WORKFLOWS` in `scripts/release-checks.mjs`, and drops `claude-review` from the "cannot re-run" list in its spec.
+3. lumn-web-app: sync `claude-code-review.yml` alone (`sync.mjs --repo . --only claude-review`, a self-edit PR that passes with a warning since 1.11.1, so review it yourself), then a lumn-web-app PR that adds `claude-code-review.yml` to `DISPATCH_WORKFLOWS` in `scripts/release-checks.mjs`, and drops `claude-review` from the "cannot re-run" list in its spec.
 4. Confirm the next lumn-web-app release PR gets a Claude summary and a green `claude-review` on its head.
 
 ## How to resume

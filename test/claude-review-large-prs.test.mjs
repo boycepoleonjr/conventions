@@ -182,17 +182,17 @@ test("the completeness rule is unchanged in substance: every changed file, in fu
   assert.ok(!/too (large|big)|large PR|big PR|budget|enough time|skip/i.test(s5.replace("binary or too large", "")), "no size excuse in step 5");
 });
 
-test("the verify step is byte for byte what 1.9.4 shipped, except where its PR number and head SHA come from (1.13.1)", () => {
+test("the verify step is byte for byte what 1.11.1 ships (1.9.4 plus the owner's 2026-12-21 removal of the review-waiver), except where its PR number and head SHA come from (1.13.1)", () => {
   const m = rendered.match(/(- name: Verify the review was complete\n[\s\S]*)$/);
   assert.ok(m);
   // 1.13.1: PR_NUMBER and HEAD_SHA come from "Resolve the pull request", which also serves a dispatch. Mapping those two
-  // env values back must give the 1.9.4 bytes, so nothing else in the step changed.
+  // env values back must give the 1.11.1 bytes, so nothing else in the step changed.
   assert.match(m[1], /\n {10}PR_NUMBER: \$\{\{ steps\.pr\.outputs\.number \}\}\n {10}HEAD_SHA: \$\{\{ steps\.pr\.outputs\.head_sha \}\}\n/);
   const asShipped = m[1]
     .replace("PR_NUMBER: ${{ steps.pr.outputs.number }}", "PR_NUMBER: ${{ github.event.pull_request.number }}")
     .replace("HEAD_SHA: ${{ steps.pr.outputs.head_sha }}", "HEAD_SHA: ${{ github.event.pull_request.head.sha }}");
   const sha = crypto.createHash("sha256").update(asShipped).digest("hex");
-  assert.equal(sha, "919983499e2ed298bbe8a5cb97b31d2d6d0da1d2577d879dc79d221c70eae5da", "the verify step changed: it must not weaken (CI-4)");
+  assert.equal(sha, "f4f50ac737b7e0969810504ac2fcee038871618f36b8e8019cd8a5d549b5bc08", "the verify step changed: it must not weaken (CI-4)");
 });
 
 test("the tools, permissions and action settings are unchanged: no new scope, no turn limit, same action inputs", () => {

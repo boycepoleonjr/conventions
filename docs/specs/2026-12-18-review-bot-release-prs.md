@@ -27,8 +27,8 @@ Changing the `if:` alone is not enough. GitHub starts no workflow run for an eve
 
 ## Not changed
 
-Job id and check name `claude-review`, workflow name, job permissions, the `pull_request` trigger types, `pull_request` checkout, the review rules, the `review-status` contract, the verify script, the self-edit waiver and the action seed.
+Job id and check name `claude-review`, workflow name, job permissions, the `pull_request` trigger types, `pull_request` checkout, the review rules, the `review-status` contract, the verify script (apart from where its PR number and head SHA come from), the self-edit handling (since 1.11.1 a warning, no waiver) and the action seed.
 
 ## Rollout
 
-Release 1.13.1. In lumn-web-app: sync `claude-code-review.yml` alone (`--only claude-review`, self-edit PR with a `review-waiver`), then add `claude-code-review.yml` to `DISPATCH_WORKFLOWS` in `scripts/release-checks.mjs` (a lumn-web-app PR, not part of this one).
+Release 1.13.1. In lumn-web-app: sync `claude-code-review.yml` alone (`--only claude-review`, a self-edit PR that passes with a warning, so review it yourself), then add `claude-code-review.yml` to `DISPATCH_WORKFLOWS` in `scripts/release-checks.mjs` (a lumn-web-app PR, not part of this one).
