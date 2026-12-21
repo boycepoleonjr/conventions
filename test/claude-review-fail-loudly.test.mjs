@@ -81,13 +81,11 @@ test("the verify step comes after the action, is unconditional, and only reads",
   const script = verifyScript();
   assert.match(script, /^set -euo pipefail$/m);
   assert.match(script, /gh api "repos\/\$REPO\/issues\/\$PR_NUMBER\/comments" --paginate/);
-  // One GET of the PR comments for every PR, plus (self-edit PRs only, inside the waiver branch) one GET of a commenter's permission.
+  // One GET of the PR comments, for every PR. Since 1.11.1 there is no waiver and so no permission lookup.
   const calls = script.match(/\bgh api [^\n]*/g) || [];
-  assert.equal(calls.length, 2, "exactly two gh calls");
-  assert.equal(script.match(/\bgh\b/g).length, 2);
+  assert.equal(calls.length, 1, "exactly one gh call");
+  assert.equal(script.match(/\bgh\b/g).length, 1);
   assert.match(calls[0], /^gh api "repos\/\$REPO\/issues\/\$PR_NUMBER\/comments" --paginate\)?/);
-  assert.match(calls[1], /^gh api "repos\/\$REPO\/collaborators\/\$login\/permission" --jq \.permission 2>\/dev\/null\)/);
-  assert.ok(script.indexOf(calls[1]) > script.indexOf('if [ "${SELF_EDIT:-false}" = "true" ]; then') && script.indexOf(calls[1]) < script.indexOf("# Newest bot comment"), "the permission lookup is only reachable on self-edit PRs");
   assert.ok(!/(-X|--method|\s-f\b|\s-F\b|--field|--input)/.test(script.replace(/-sr|-ne/g, "")), "no write flags");
   assert.ok(!/gh (pr comment|pr review|issue)/.test(script));
   assert.match(script, /exit 1/);
@@ -203,8 +201,8 @@ test("verify ignores unrelated bot comments that name the SHA, before or after t
 
 // ---------------------------------------------------------------------------------------------------------------------
 // 1.8.0: a PR that edits this workflow cannot be reviewed by claude-code-action (it refuses to run when the PR's copy
-// differs from the default branch). The check must still never be green for a review that did not happen: it passes
-// only on an explicit waiver from the repository owner for the current head SHA.
+// differs from the default branch). Until 1.11.0 the check passed there only on an owner's review-waiver comment;
+// since 1.11.1 (owner decision 2026-12-21) it passes with a warning that no review ran, and never claims a review.
 // ---------------------------------------------------------------------------------------------------------------------
 const WF_PATH = ".github/workflows/claude-code-review.yml";
 
@@ -325,56 +323,6 @@ const owner = (body, created_at, id) => human2("boyce", "OWNER", body, created_a
 const SELF = { env: { SELF_EDIT: "true" } };
 const waiver = (sha = SHA) => `review-waiver: ${sha}`;
 const lookups = (r) => r.args.split("\n").filter((l) => l.includes("/collaborators/"));
-const NO_WAIVER_ERROR = /::error::This PR edits \.github\/workflows\/claude-code-review\.yml, so Claude cannot review it/;
-
-test("self-edit verify: a user-owned repo's OWNER waiver for the head SHA passes without any permission lookup, and says no review ran", () => {
-  const r = runVerify([[owner(`Independent review done.\n\n${waiver()}\n`)]], SELF);
-  assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /::warning::No Claude review ran: this PR edits the review workflow\. Waiver accepted from a repo admin for a{7}\.$/m);
-  assert.doesNotMatch(r.out, /boyce/, "the waiver author's login is not logged");
-  assert.doesNotMatch(r.out, /Review complete/, "must not claim a review happened");
-  assert.equal(r.args.trim(), "api repos/o/r/issues/7/comments --paginate", "one GET of this PR's issue comments, no permission lookup");
-  assert.equal(runVerify([[owner(`${waiver()}\r\n`)]], SELF).code, 0, "CRLF line endings are fine");
-  assert.equal(runVerify([[owner("x", "2026-11-04T09:00:00Z", 9)], [owner(waiver(), "2026-11-04T10:00:00Z", 10)]], SELF).code, 0, "found on a later page");
-});
-
-test("self-edit verify: an org MEMBER with admin permission passes (the owner's comment is MEMBER in an org repo)", () => {
-  const r = runVerify([[human2("orgowner", "MEMBER", waiver())]], { ...SELF, perms: { orgowner: "admin" } });
-  assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /::warning::No Claude review ran: this PR edits the review workflow\. Waiver accepted from a repo admin for a{7}\.$/m);
-  assert.doesNotMatch(r.out, /orgowner/, "the waiver author's login is not logged");
-  assert.deepEqual(lookups(r), ["api repos/o/r/collaborators/orgowner/permission --jq .permission"], "one GET of that commenter's permission");
-  // Other associations that can hold admin: an outside collaborator, a CONTRIBUTOR-labelled account, no association at all.
-  for (const assoc of ["COLLABORATOR", "CONTRIBUTOR", "NONE"]) {
-    assert.equal(runVerify([[human2("someadmin", assoc, waiver())]], { ...SELF, perms: { someadmin: "admin" } }).code, 0, `${assoc} with admin passes`);
-  }
-});
-
-test("self-edit verify: a MEMBER (or anyone) without admin permission fails, whatever the lower permission is", () => {
-  for (const perm of ["write", "maintain", "triage", "read", "none", "", "ADMIN", "administrator"]) {
-    const r = runVerify([[human2("dev", "MEMBER", waiver())]], { ...SELF, perms: { dev: perm } });
-    assert.equal(r.code, 1, `permission "${perm}" must not waive\n${r.out}`);
-    assert.match(r.out, NO_WAIVER_ERROR);
-    assert.equal(lookups(r).length, 1);
-  }
-  for (const assoc of ["MEMBER", "COLLABORATOR", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "NONE"]) {
-    assert.equal(runVerify([[human2("dev", assoc, waiver())]], { ...SELF, perms: { dev: "write" } }).code, 1, `${assoc} with write must not waive`);
-  }
-});
-
-test("self-edit verify: a failing permission lookup fails loudly, even for a commenter who might have been an admin", () => {
-  const r = runVerify([[human2("orgowner", "MEMBER", waiver())]], SELF); // no perms entry: the fake gh answers HTTP 404
-  assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /::error::Could not verify the commenter's permission to check their review-waiver\. Re-run the job\./);
-  assert.doesNotMatch(r.out, /orgowner|collaborators|api\.github\.com|HTTP 404/, "no login, request path or gh error text is logged");
-  assert.doesNotMatch(r.out, /waived/);
-  // A lookup that fails for one commenter is not skipped in favour of a later one.
-  const two = runVerify([[human2("a-first", "MEMBER", waiver(), "2026-11-04T10:00:00Z", 1), human2("b-second", "MEMBER", waiver(), "2026-11-04T11:00:00Z", 2)]], { ...SELF, perms: { "b-second": "admin" } });
-  assert.equal(two.code, 1, two.out);
-  assert.match(two.out, /Could not verify the commenter's permission/);
-  assert.doesNotMatch(two.out, /a-first|b-second/);
-});
-
 // ---- no login, name or email in the output of the waiver and lookup paths (v1.9.2) ---------------------------------------
 
 const IDENTITIES = ["boyce-poleon", "orgowner-x", "a-first-dev", "b-second-dev", "someadmin-y", "dev-z"];
@@ -384,35 +332,25 @@ const noIdentity = (out, where) => {
   for (const v of ["Jane Doe", "jane.doe", "example.com", "api.github.com", "collaborators/", "HTTP 404"]) assert.ok(!out.includes(v), `${where}: output repeats ${v}\n${out}`);
 };
 
-test("self-edit verify: nothing personal reaches the output in any waiver or lookup path", () => {
-  const w = (extra = "") => `${PERSONAL_BODY}\n\n${waiver()}\n${extra}`;
-  const runs = {
-    "owner waiver": runVerify([[human2("boyce-poleon", "OWNER", w())]], SELF),
-    "org admin waiver": runVerify([[human2("orgowner-x", "MEMBER", w())]], { ...SELF, perms: { "orgowner-x": "admin" } }),
-    "admin among several": runVerify([[human2("dev-z", "MEMBER", w(), "2026-11-04T10:00:00Z", 1), human2("someadmin-y", "MEMBER", w(), "2026-11-04T11:00:00Z", 2)]], { ...SELF, perms: { "dev-z": "write", "someadmin-y": "admin" } }),
-    "lookup fails (404 with the path in gh's own error text)": runVerify([[human2("orgowner-x", "MEMBER", w())]], SELF),
-    "first lookup fails, a later admin exists": runVerify([[human2("a-first-dev", "MEMBER", w(), "2026-11-04T10:00:00Z", 1), human2("b-second-dev", "MEMBER", w(), "2026-11-04T11:00:00Z", 2)]], { ...SELF, perms: { "b-second-dev": "admin" } }),
-    "non-admin only": runVerify([[human2("dev-z", "MEMBER", w())]], { ...SELF, perms: { "dev-z": "write" } }),
-    "no waiver at all": runVerify([[human2("dev-z", "MEMBER", "Looks fine to me.")]], SELF),
-  };
-  assert.deepEqual(Object.fromEntries(Object.entries(runs).map(([k, r]) => [k, r.code])), {
-    "owner waiver": 0,
-    "org admin waiver": 0,
-    "admin among several": 0,
-    "lookup fails (404 with the path in gh's own error text)": 1,
-    "first lookup fails, a later admin exists": 1,
-    "non-admin only": 1,
-    "no waiver at all": 1,
-  });
-  for (const [where, r] of Object.entries(runs)) noIdentity(r.out, where);
-  assert.match(runs["lookup fails (404 with the path in gh's own error text)"].out, /Could not verify the commenter's permission/);
-  assert.match(runs["owner waiver"].out, /Waiver accepted from a repo admin for a{7}\./);
-});
 
-test("self-edit verify: the lookup still happens with the login, only its error text is hidden", () => {
-  const r = runVerify([[human2("orgowner-x", "MEMBER", waiver())]], SELF);
-  assert.deepEqual(lookups(r), ["api repos/o/r/collaborators/orgowner-x/permission --jq .permission"]);
-  assert.equal(r.code, 1);
+test("self-edit verify: passes with a warning and no waiver, whatever the comments say, and never claims a review", () => {
+  // Owner decision 2026-12-21: no review-waiver comment is required on PRs that edit the review workflow.
+  const cases = {
+    "no comments": [[]],
+    "an unrelated human comment": [[human2("dev-z", "MEMBER", "Looks fine to me.")]],
+    "a bot summary for another SHA": [[bot(summary("review-status: incomplete " + "b".repeat(40) + " x", "b".repeat(40)), "2026-11-04T10:00:00Z")]],
+    "an old-style waiver line": [[owner(waiver())]],
+  };
+  for (const [name, pages] of Object.entries(cases)) {
+    const r = runVerify(pages, SELF);
+    assert.equal(r.code, 0, `${name}: ${r.out}`);
+    assert.match(r.out, /::warning::No Claude review ran: this PR edits \.github\/workflows\/claude-code-review\.yml, which Claude cannot review\. The check passes without a review for a{7}\.$/m, name);
+    assert.doesNotMatch(r.out, /Review complete/, `${name}: must not claim a review happened`);
+    assert.doesNotMatch(r.out, /::error::/, name);
+    assert.equal(lookups(r).length, 0, `${name}: no permission lookup`);
+    assert.equal(r.args.trim(), "api repos/o/r/issues/7/comments --paginate", `${name}: one GET of this PR's issue comments`);
+    noIdentity(r.out, name);
+  }
 });
 
 test("no template prints a login, name or email: scan of every echo, annotation and core.* call", () => {
@@ -427,81 +365,6 @@ test("no template prints a login, name or email: scan of every echo, annotation 
       if (OUTPUT.test(l)) assert.ok(!PERSONAL.test(l), `${n}:${i + 1} prints something personal: ${l.trim().slice(0, 140)}`);
     });
   }
-});
-
-test("self-edit verify: no waiver fails with the specific message", () => {
-  for (const pages of [[[]], [], [[owner("Looks fine to me.")]], [[human2("orgowner", "MEMBER", "Looks fine to me.")]]]) {
-    const r = runVerify(pages, { ...SELF, perms: { orgowner: "admin" } });
-    assert.equal(r.code, 1, r.out);
-    assert.match(r.out, NO_WAIVER_ERROR);
-    assert.match(r.out, /An independent review is required/);
-    assert.match(r.out, /a repository admin \(the owner\) must comment a line exactly 'review-waiver: a{40}' on this PR/);
-    assert.equal(lookups(r).length, 0, "only commenters who wrote the exact waiver line are looked up");
-  }
-});
-
-test("self-edit verify: a waiver for an older head SHA does not count, for owners and admins alike", () => {
-  const r = runVerify([[owner(waiver(OLD_SHA))]], SELF);
-  assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /review-waiver: a{40}'/, "the message asks for the current SHA");
-  assert.equal(runVerify([[owner(`${waiver(OLD_SHA)}\n${waiver(SHA.slice(0, 39))}\n${waiver(SHA + "0")}`)]], SELF).code, 1, "a prefix or longer SHA is not the head SHA");
-  const admin = runVerify([[human2("orgowner", "MEMBER", waiver(OLD_SHA))]], { ...SELF, perms: { orgowner: "admin" } });
-  assert.equal(admin.code, 1, "a stale waiver from an admin fails");
-  assert.equal(lookups(admin).length, 0);
-});
-
-test("self-edit verify: a bot never waives, even with OWNER association or admin permission", () => {
-  const bots = [
-    { ...owner(waiver()), user: { type: "Bot", login: "claude[bot]" } },
-    { ...owner(waiver()), author_association: "NONE", user: { type: "Bot", login: "claude[bot]" } },
-    { ...owner(waiver()), user: { type: "Bot", login: "boyce-agent[bot]" } },
-    { ...owner(waiver()), user: { type: "Organization", login: "some-org" } },
-  ];
-  for (const b of bots) {
-    const r = runVerify([[b]], { ...SELF, perms: { "claude[bot]": "admin", "boyce-agent[bot]": "admin", "some-org": "admin" } });
-    assert.equal(r.code, 1, "a bot must not waive");
-    assert.equal(lookups(r).length, 0, "no permission lookup for a non-human");
-  }
-  const mixed = runVerify([[human2("dev", "MEMBER", waiver()), bot(`${waiver()}\n`, "2026-11-04T11:00:00Z", 12)]], { ...SELF, perms: { dev: "write" } });
-  assert.equal(mixed.code, 1);
-});
-
-test("self-edit verify: one admin among several commenters is enough; a user who is not admin does not block it", () => {
-  const r = runVerify([[human2("dev", "MEMBER", waiver(), "2026-11-04T10:00:00Z", 1), human2("orgowner", "MEMBER", waiver(), "2026-11-04T11:00:00Z", 2)]], { ...SELF, perms: { dev: "write", orgowner: "admin" } });
-  assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /Waiver accepted from a repo admin for a{7}\./);
-});
-
-test("self-edit verify: the waiver must be a line of its own, exactly", () => {
-  for (const body of [
-    `please do review-waiver: ${SHA}`,
-    `> review-waiver: ${SHA}`,
-    `\`review-waiver: ${SHA}\``,
-    `**review-waiver: ${SHA}**`,
-    ` review-waiver: ${SHA}`,
-    `review-waiver:${SHA}`,
-    `Review-Waiver: ${SHA}`,
-    `review-waiver: ${SHA} (maybe)`,
-    `review-waiver: ${SHA.toUpperCase()}`,
-  ]) {
-    assert.equal(runVerify([[owner(body)]], SELF).code, 1, `owner: must fail: ${body}`);
-    const admin = runVerify([[human2("orgowner", "MEMBER", body)]], { ...SELF, perms: { orgowner: "admin" } });
-    assert.equal(admin.code, 1, `admin: must fail: ${body}`);
-    assert.equal(lookups(admin).length, 0);
-  }
-});
-
-test("self-edit verify: a login that is not a plain GitHub login is never put into the lookup path", () => {
-  const r = runVerify([[human2("../orgs/x", "MEMBER", waiver())]], { ...SELF, perms: {} });
-  assert.equal(r.code, 1);
-  assert.match(r.out, NO_WAIVER_ERROR);
-  assert.equal(lookups(r).length, 0);
-});
-
-test("self-edit verify: a complete Claude summary, or any non-waiver comment, cannot stand in for the waiver", () => {
-  const r = runVerify([[bot(summary(`review-status: complete ${SHA}`), "2026-11-04T10:00:00Z")]], SELF);
-  assert.equal(r.code, 1, "on a self-edit PR only the waiver passes");
-  assert.match(r.out, /::error::This PR edits/);
 });
 
 test("self-edit verify: a failing comments endpoint still fails loudly", () => {

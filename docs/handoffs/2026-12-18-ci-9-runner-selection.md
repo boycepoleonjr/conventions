@@ -13,7 +13,7 @@ Done and verified locally. Waiting on CI, then on Boyce's review and the decisio
 
 ## Checked
 
-- `node --test test/*.test.mjs`: 289 pass, 0 fail, on Node 22 and Node 20.
+- `node --test test/*.test.mjs`: 277 pass, 0 fail, on Node 22 and Node 20 after merging 1.11.1 (289 before it replaced 13 waiver tests with one).
 - `actionlint` 1.7.7 on the rendered workflows of a synced temp repo: exit 0. The CI Prettier step on the same repo: clean. `sync --check`: 0 to write, 0 conflicts.
 - Upgrade from v1.10.0: a temp repo synced with `origin/main`, with a Dependabot-style `actions/checkout` bump, then synced with this branch: `UPDATE` of `AGENTS.md`, the six workflows and the usual headers, 0 conflicts, the bumped ref kept, a second `--check` clean.
 - GitHub's `@actions/expressions` 0.3.62 (scratchpad only): no variable and an empty variable give `ubuntu-latest`; `["self-hosted","luminon-ci"]` gives that list; `"ubuntu-latest"` gives `ubuntu-latest`; bare `self-hosted` is a JSON error. The in-repo evaluator agrees.
@@ -26,9 +26,9 @@ Done and verified locally. Waiting on CI, then on Boyce's review and the decisio
 
 ## What's left
 
-1. Confirm or renumber the version at merge (1.11.0 has merged; 1.13.0 assumes the docs sync and charter PR takes 1.12.0). Renumber `VERSION` and the CHANGELOG heading together; `test/sync.test.mjs` reads `VERSION`, so nothing else changes.
+1. Confirm or renumber the version at merge (1.11.0 and 1.11.1 have merged; 1.13.0 assumes the docs sync and charter PR takes 1.12.0). Renumber `VERSION` and the CHANGELOG heading together; `test/sync.test.mjs` reads `VERSION`, so nothing else changes.
 2. If the docs sync and charter PR (adds `doc-impact-check.yml`) merges first or after, its workflow needs the same `runs-on` line and comment: `test/runner-selection.test.mjs` reads the synced list from `manifest.json` and fails until it has them.
-3. After merge and release (not part of this task): tag, move `v1`, sync the Luminon-Gaming private repos (`claude-code-review.yml` in its own `--only claude-review` PR with a `review-waiver`), then set the variable.
+3. After merge and release (not part of this task): tag, move `v1`, sync the Luminon-Gaming private repos (since 1.11.1 the sync PR needs no `review-waiver`, but gets no Claude review of `claude-code-review.yml`), then set the variable.
 
 ## How to resume
 
