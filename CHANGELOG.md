@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.11.1 (2026-12-21)
+- Patch: PRs that edit the review workflow no longer need a `review-waiver` comment. Owner decision of 2026-12-21.
+  - **Why.** Every conventions sync that touches `claude-code-review.yml` (v1.10.0 in 7 repos, v1.11.0 in 11 repos) turned `claude-review` red until the owner commented `review-waiver: <HEAD_SHA>` on each PR, again after every push.
+  - **Change** (`templates/claude-code-review.yml`, verify step). On a self-edit PR the step now prints `::warning::No Claude review ran: this PR edits .github/workflows/claude-code-review.yml, which Claude cannot review. The check passes without a review for <sha>.` and exits 0. The waiver search and the `collaborators/<login>/permission` lookup are removed, so the step makes one GET (the PR comments) for every PR. Detection of self-edit PRs, the skipped action and the verification of every other PR are unchanged.
+  - **Trade-off.** A PR that edits the review workflow now passes `claude-review` with no review at all. Review those PRs yourself before merging.
+  - **Tests.** `test/claude-review-fail-loudly.test.mjs`: the 13 waiver tests are replaced by one that runs the real step on a self-edit PR with no comments, an unrelated comment, another SHA's bot summary and an old-style waiver line, and checks exit 0, the warning, no `Review complete`, no `::error::`, no permission lookup, one GET and no login in the output; the read-only test now expects exactly one `gh` call. `test/claude-review-large-prs.test.mjs`: the verify step hash is updated. Normal PRs still fail on an owner waiver and pass only on `review-status: complete <HEAD_SHA>` (existing test).
+  - Synced repos: the next sync does `UPDATE` of `claude-code-review.yml` plus the version header in every synced file. That sync PR edits the review workflow too, and it passes on its own new copy of the step, so no waiver is needed for it.
+  - Release: after merge, the `v1` branch and the `v1.11.1` tag are advanced by the owner (cloud sessions cannot push tags).
+
 ## 1.11.0 (2026-12-17)
 - Minor: PRs are opened ready for review (never draft) by default, and Claude is the only AI reviewer. Owner decisions of 2026-12-17: no more draft PRs; ChatGPT is canceled and the ChatGPT Codex Connector app is uninstalled from every org.
   - **Default flipped** (`scripts/sync.mjs`). `pr.draft` now defaults to `false`: the synced `agents-core` block says to open the PR non-draft. `pr.draft: true` still opts a repo back into draft-first. Any value other than `true` or `false` is still a usage error (exit 3).
