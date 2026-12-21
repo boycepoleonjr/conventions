@@ -15,7 +15,7 @@ Installed from https://github.com/boycepoleonjr/conventions. Project instruction
 
 ## Git and PRs
 - Conventional Commits. One branch per task (`<type>/<slug>`). Never work directly on a protected branch.
-- Draft PR after the first commit; ready for review only when checks pass and CI is green. Never merge unless explicitly told to merge that PR.
+- Open every PR ready for review (never draft), after running the repo's checks. Never merge unless explicitly told to merge that PR.
 - Verify the actual default and protected branches; do not assume `main`.
 
 ## Secrets and sensitive data

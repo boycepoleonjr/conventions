@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.11.0 (2026-12-17)
+- Minor: PRs are opened ready for review (never draft) by default, and Claude is the only AI reviewer. Owner decisions of 2026-12-17: no more draft PRs; ChatGPT is canceled and the ChatGPT Codex Connector app is uninstalled from every org.
+  - **Default flipped** (`scripts/sync.mjs`). `pr.draft` now defaults to `false`: the synced `agents-core` block says to open the PR non-draft. `pr.draft: true` still opts a repo back into draft-first. Any value other than `true` or `false` is still a usage error (exit 3).
+  - **Wording.** `global/CLAUDE.md`, `skills/open-pr/SKILL.md`, STANDARD FLOW-2 and the README say: open the PR ready for review, never draft; never merge unless explicitly told to merge that PR.
+  - **Codex and Cursor removed as reviewers.** STANDARD CI-4 names Claude as the only AI reviewer; the "Review guidelines" block in `templates/AGENTS.md` is now for the Claude reviewer and people. Not changed, on purpose: the ai-attribution scrub and check patterns for Codex and ChatGPT, the `allowed_bots: "cursor,durable-agent-bot"` value (an actor allow-list, so changing it would edit the review workflow), and older entries below.
+  - **Tests.** `test/sync.test.mjs`: default and `draft: false` give the ready line; `draft: true` gives the draft-first line; invalid values still exit 3.
+  - Synced repos: the next sync does `UPDATE` of `AGENTS.md` (the PR line and the review-guidelines intro), `.claude/skills/open-pr/SKILL.md`, plus the version header in every synced file. `claude-code-review.yml` has no content change. Nothing hand-edited, so no `CONFLICT`. A repo that wants drafts sets `pr.draft: true`.
+  - Release: after merge, the `v1` branch and the `v1.11.0` tag are advanced by the owner (cloud sessions cannot push tags).
+
 ## 1.10.0 (2026-12-17)
 - Minor: the AI attribution scrub job is skipped unless attribution text is present, and a CI cost rule for repos' own workflows. Plan: `docs/specs/2026-12-17-scrub-skip-unless-attribution.md`.
   - **Why.** The Luminon-Gaming organization (private repos, billed per job, each job rounded up to a full minute) used 4,764 Actions minutes from December 1 to 17. The largest waste was `ai-attribution-scrub.yml`: 1,336 minutes over 1,290 runs in lumn-web-app and 397 minutes in luminon-bot, because it started a job on every comment, review, review comment and PR or issue edit, including every bot comment (Claude review, Codex, Vercel, Supabase, bundle size, `github-actions[bot]`), and nearly all of those runs found nothing to remove.
