@@ -26,7 +26,7 @@ Done and verified locally. Waiting on CI, then on Boyce's review and the decisio
 
 ## What's left
 
-1. Confirm or renumber the version at merge (1.13.0 assumes the two open PRs take 1.11.0 and 1.12.0). Renumber `VERSION` and the CHANGELOG heading together; `test/sync.test.mjs` reads `VERSION`, so nothing else changes.
+1. Confirm or renumber the version at merge (1.11.0 has merged; 1.13.0 assumes the docs sync and charter PR takes 1.12.0). Renumber `VERSION` and the CHANGELOG heading together; `test/sync.test.mjs` reads `VERSION`, so nothing else changes.
 2. If the docs sync and charter PR (adds `doc-impact-check.yml`) merges first or after, its workflow needs the same `runs-on` line and comment: `test/runner-selection.test.mjs` reads the synced list from `manifest.json` and fails until it has them.
 3. After merge and release (not part of this task): tag, move `v1`, sync the Luminon-Gaming private repos (`claude-code-review.yml` in its own `--only claude-review` PR with a `review-waiver`), then set the variable.
 

@@ -75,13 +75,13 @@ The Claude review workflow (`claude-review`, CI-4) reads optional repo-specific 
 { "claude_review": { "focus": "Check RLS policies on every new table.\nFlag any new public route without auth." } }
 ```
 
-A repo that wants PRs opened ready for review (so AI reviews run on every push) sets the PR policy instead of keeping a hand-written line outside the managed block:
+PRs are opened ready for review by default (never draft), so the Claude review runs on every push. A repo that wants draft-first sets the PR policy instead of keeping a hand-written line outside the managed block:
 
 ```json
-{ "pr": { "draft": false } }
+{ "pr": { "draft": true } }
 ```
 
-The default is `true`, which keeps the draft-first rule. Only `true` and `false` are accepted.
+The default is `false`, which opens PRs ready for review. Only `true` and `false` are accepted.
 
 The synced `agents-core` block carries the CI cost rule (STANDARD CI-8, see "CI cost" below) by default. A repo that does not want it there turns it off:
 

@@ -103,14 +103,14 @@ function dependabotTargetBranch(cfg) {
   return `    target-branch: "${b}"\n`;
 }
 
-// Optional `pr.draft` in .conventions.json (default true). false = open PRs ready for review so AI reviews run on every push.
+// Optional `pr.draft` in .conventions.json (default false). false (the default) = open PRs ready for review, never draft. true opts back into draft-first.
 const PR_LINE_DRAFT = "- Open a draft PR after the first commit. Mark it ready for review only when every command below passes and CI is green; AI reviews trigger on ready. Never merge.";
-const PR_LINE_READY = "- Open the PR non-draft (ready for review) so AI reviews run on every push. Run every command below and keep CI green before each push. Never merge.";
+const PR_LINE_READY = "- Open the PR non-draft (ready for review) so the Claude review runs on every push. Run every command below and keep CI green before each push. Never merge.";
 function prPolicyLine(cfg) {
   const d = cfg.pr && cfg.pr.draft;
-  if (d === undefined || d === true) return PR_LINE_DRAFT;
-  if (d === false) return PR_LINE_READY;
-  throw new Error('pr.draft must be true or false (default true)');
+  if (d === undefined || d === false) return PR_LINE_READY;
+  if (d === true) return PR_LINE_DRAFT;
+  throw new Error('pr.draft must be true or false (default false)');
 }
 
 // Optional `ci_cost.recommend` in .conventions.json (default true): the agents-core block carries the CI cost rule (STANDARD CI-8).

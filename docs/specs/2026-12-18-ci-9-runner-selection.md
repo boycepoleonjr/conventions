@@ -53,4 +53,4 @@ STANDARD CI-9; README "Runner selection" with `gh variable set` and `delete` com
 
 ## Versioning
 
-Minor. 1.11.0 and 1.12.0 are expected to be taken by the two open PRs, so this uses 1.13.0, to be confirmed or renumbered at merge.
+Minor. 1.11.0 has merged and 1.12.0 is expected to be taken by the open docs sync and charter PR, so this uses 1.13.0, to be confirmed or renumbered at merge.
