@@ -23,7 +23,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TEMPLATE = fs.readFileSync(path.join(ROOT, "templates/claude-code-review.yml"), "utf8");
 const rendered = TEMPLATE.replace("{{conventions.version}}", "0.0.0").replace(/^\{\{claude_review_focus\}\}\n/m, "");
 const prompt = rendered.match(/ {10}prompt: \|\n([\s\S]*?)\n {10}claude_args:/)[1];
-const N = "${{ github.event.pull_request.number }}";
+const N = "${{ steps.pr.outputs.number }}";
 const R = "${{ github.repository }}";
 const BASH_CUTOFF = 30000; // BASH_MAX_OUTPUT_LENGTH default in Claude Code
 
@@ -182,10 +182,16 @@ test("the completeness rule is unchanged in substance: every changed file, in fu
   assert.ok(!/too (large|big)|large PR|big PR|budget|enough time|skip/i.test(s5.replace("binary or too large", "")), "no size excuse in step 5");
 });
 
-test("the verify step is byte for byte what 1.11.1 ships (1.9.4 plus the owner's 2026-12-21 removal of the review-waiver)", () => {
+test("the verify step is byte for byte what 1.11.1 ships (1.9.4 plus the owner's 2026-12-21 removal of the review-waiver), except where its PR number and head SHA come from (1.13.1)", () => {
   const m = rendered.match(/(- name: Verify the review was complete\n[\s\S]*)$/);
   assert.ok(m);
-  const sha = crypto.createHash("sha256").update(m[1]).digest("hex");
+  // 1.13.1: PR_NUMBER and HEAD_SHA come from "Resolve the pull request", which also serves a dispatch. Mapping those two
+  // env values back must give the 1.11.1 bytes, so nothing else in the step changed.
+  assert.match(m[1], /\n {10}PR_NUMBER: \$\{\{ steps\.pr\.outputs\.number \}\}\n {10}HEAD_SHA: \$\{\{ steps\.pr\.outputs\.head_sha \}\}\n/);
+  const asShipped = m[1]
+    .replace("PR_NUMBER: ${{ steps.pr.outputs.number }}", "PR_NUMBER: ${{ github.event.pull_request.number }}")
+    .replace("HEAD_SHA: ${{ steps.pr.outputs.head_sha }}", "HEAD_SHA: ${{ github.event.pull_request.head.sha }}");
+  const sha = crypto.createHash("sha256").update(asShipped).digest("hex");
   assert.equal(sha, "f4f50ac737b7e0969810504ac2fcee038871618f36b8e8019cd8a5d549b5bc08", "the verify step changed: it must not weaken (CI-4)");
 });
 
@@ -206,5 +212,5 @@ test("the tools, permissions and action settings are unchanged: no new scope, no
   // claude-code-action sets no turn limit and the last failing run ended "success" after 7 turns, so a turn cap is not the fix.
   assert.ok(!/max-turns|max_turns|CLAUDE_CODE_MAX_TURNS/.test(rendered));
   assert.match(rendered, /timeout-minutes: 30\n/);
-  assert.match(rendered, /fetch-depth: 1\n {10}persist-credentials: false/);
+  assert.match(rendered, /fetch-depth: \$\{\{ github\.event_name == 'pull_request' && 1 \|\| 2 \}\}\n {10}persist-credentials: false/);
 });

@@ -242,7 +242,7 @@ const yamlParses = (text) => {
 };
 const stepsOf = (wf) => wf.jobs["claude-review"].steps;
 const promptOf = (wf) => stepsOf(wf).find((st) => st.with && st.with.prompt).with.prompt;
-const GH_EXPRS = ["${{ github.event.pull_request.number }}", "${{ github.repository }}", "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"];
+const GH_EXPRS = ["${{ steps.pr.outputs.number }}", "${{ github.repository }}", "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"];
 
 test("claude-review workflow: renders without focus, GitHub expressions intact, no blank line left behind", () => {
   const repo = nodeRepo();
@@ -258,7 +258,7 @@ test("claude-review workflow: renders without focus, GitHub expressions intact, 
   if (wf) {
     assert.equal(wf.name, "Claude Code Review");
     assert.ok(!promptOf(wf).includes("Repo-specific focus"));
-    assert.match(promptOf(wf), /PR NUMBER: \$\{\{ github\.event\.pull_request\.number \}\}/);
+    assert.match(promptOf(wf), /PR NUMBER: \$\{\{ steps\.pr\.outputs\.number \}\}/);
   }
   assert.equal(sync(repo, ["--check"]).code, 0);
 });
@@ -270,17 +270,17 @@ test("claude-review workflow: reviews every push, fails loudly without the secre
   assert.match(y, /types: \[opened, synchronize, reopened, ready_for_review\]/);
   assert.match(y, /cancel-in-progress: true/);
   assert.match(y, /timeout-minutes: 30\n/);
-  assert.match(y, /allowed_bots: "cursor,durable-agent-bot"/, "double quotes keep the file Prettier-clean");
+  assert.match(y, /allowed_bots: "cursor,durable-agent-bot,github-actions"/, "double quotes keep the file Prettier-clean");
   const wf = yamlParses(y);
   if (wf) {
     assert.deepEqual(wf[true].pull_request.types, ["opened", "synchronize", "reopened", "ready_for_review"]);
     const job = wf.jobs["claude-review"];
     assert.equal(job["timeout-minutes"], 30);
-    // 1.8.0: "Detect self-edit" is the first step (it only reads the PR file list); the secret check follows it.
-    assert.equal(stepsOf(wf)[0].name, "Detect self-edit");
+    // 1.8.0: "Detect self-edit" reads the PR file list; the secret check follows it. 1.13.1: "Resolve the pull request" comes first.
+    assert.deepEqual(stepsOf(wf).slice(0, 2).map((st) => st.name), ["Resolve the pull request", "Detect self-edit"]);
     const first = stepsOf(wf).find((st) => /CLAUDE_CODE_OAUTH_TOKEN/.test(st.name || ""));
     assert.ok(first, "secret check step exists");
-    assert.equal(stepsOf(wf).indexOf(first), 1, "secret check runs right after Detect self-edit");
+    assert.equal(stepsOf(wf).indexOf(first), 2, "secret check runs right after Detect self-edit");
     assert.equal(first.env.HAS_TOKEN, "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}");
     assert.match(first.run, /\[ "\$HAS_TOKEN" != "true" \]/);
     assert.match(first.run, /::error::CLAUDE_CODE_OAUTH_TOKEN is not set/);
@@ -290,15 +290,15 @@ test("claude-review workflow: reviews every push, fails loudly without the secre
     const prompt = promptOf(wf);
     assert.match(prompt, /FULL diff of the PR on every run/);
     // 1.9.5: plain `gh pr view` and `--comments` fail on the App token (GraphQL check-run status), so earlier comments are read with --json comments.
-    assert.match(prompt, /gh pr view \$\{\{ github\.event\.pull_request\.number \}\} --json comments --jq /);
-    assert.match(prompt, /gh api repos\/\$\{\{ github\.repository \}\}\/pulls\/\$\{\{ github\.event\.pull_request\.number \}\}\/comments --paginate/);
+    assert.match(prompt, /gh pr view \$\{\{ steps\.pr\.outputs\.number \}\} --json comments --jq /);
+    assert.match(prompt, /gh api repos\/\$\{\{ github\.repository \}\}\/pulls\/\$\{\{ steps\.pr\.outputs\.number \}\}\/comments --paginate/);
     assert.match(prompt, /GET requests only/);
     assert.match(prompt, /Do not repeat a finding that is already posted and still applies/);
     assert.match(prompt, /first review or a re-review/);
     assert.match(prompt, /head SHA/);
     assert.match(prompt, /No new issues found/);
     const claudeStep = stepsOf(wf).find((st) => st.with && st.with.claude_args);
-    assert.match(claudeStep.with.claude_args, /Bash\(gh api repos\/\$\{\{ github\.repository \}\}\/pulls\/\$\{\{ github\.event\.pull_request\.number \}\}\/comments:\*\)/);
+    assert.match(claudeStep.with.claude_args, /Bash\(gh api repos\/\$\{\{ github\.repository \}\}\/pulls\/\$\{\{ steps\.pr\.outputs\.number \}\}\/comments:\*\)/);
     assert.ok(!/Bash\(gh api:\*\)/.test(claudeStep.with.claude_args), "gh api is scoped to this PR's review comments");
   }
   // without PyYAML the text checks still pin the order: secret check before checkout and review
@@ -327,7 +327,7 @@ test("claude-review workflow: claude_review.focus is indented into the prompt bl
   const wf = yamlParses(y);
   if (wf) {
     assert.match(promptOf(wf), /Repo-specific focus:\n {0}Check RLS on new tables\.\n\nNo raw SQL in routes: use the query builder\./);
-    assert.match(promptOf(wf), /gh pr view \$\{\{ github\.event\.pull_request\.number \}\}/);
+    assert.match(promptOf(wf), /gh pr view \$\{\{ steps\.pr\.outputs\.number \}\}/);
   }
   assert.equal(sync(repo, ["--check"]).code, 0);
   // removing the focus renders the no-focus file again

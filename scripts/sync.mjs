@@ -104,6 +104,21 @@ function dependabotTargetBranch(cfg) {
   return `    target-branch: "${b}"\n`;
 }
 
+// Optional `claude_review.integration_branch` in .conventions.json: the branch whose PRs into the default branch are release PRs.
+// The Claude review reviews a github-actions[bot] PR from that branch (also release/* and sync/* heads, and the release-sync
+// label). Unset: `dependabot_target_branch` if set, else "staging". The value lands in a quoted GitHub expression, so it must
+// be a plain branch name.
+const BRANCH_NAME = /^[A-Za-z0-9][A-Za-z0-9._\/-]*$/;
+function reviewIntegrationBranch(cfg) {
+  const b = cfg.claude_review && cfg.claude_review.integration_branch;
+  if (b === undefined || b === null || b === "") {
+    const d = cfg.dependabot_target_branch;
+    return typeof d === "string" && BRANCH_NAME.test(d) ? d : "staging";
+  }
+  if (typeof b !== "string" || !BRANCH_NAME.test(b)) throw new Error('claude_review.integration_branch must be a branch name such as "staging" (letters, digits, ".", "_", "-", "/")');
+  return b;
+}
+
 // Optional `pr.draft` in .conventions.json (default false). false (the default) = open PRs ready for review, never draft. true opts back into draft-first.
 const PR_LINE_DRAFT = "- Open a draft PR after the first commit. Mark it ready for review only when every command below passes and CI is green; AI reviews trigger on ready. Never merge.";
 const PR_LINE_READY = "- Open the PR non-draft (ready for review) so the Claude review runs on every push. Run every command below and keep CI green before each push. Never merge.";
@@ -137,7 +152,7 @@ function vars(cfg, version) {
   const dependabot_updates = ecos
     .map((e) => `  - package-ecosystem: "${e}"\n    directory: "/"\n    schedule:\n      interval: "weekly"\n    open-pull-requests-limit: 5\n${targetBranch}    groups:\n      minor-and-patch:\n        applies-to: version-updates\n        update-types: ["minor", "patch"]\n      major:\n        applies-to: version-updates\n        update-types: ["major"]`)
     .join("\n");
-  return { project: cfg.project || {}, commands, conventions: { version }, profile: cfg.profile, commands_list, dependabot_updates, claude_review_focus: reviewFocus(cfg), pr_policy_line: prPolicyLine(cfg), ci_cost_line: ciCostLine(cfg), doc_impact_config: docImpactConfig(cfg) };
+  return { project: cfg.project || {}, commands, conventions: { version }, profile: cfg.profile, commands_list, dependabot_updates, claude_review_focus: reviewFocus(cfg), claude_review_integration_branch: reviewIntegrationBranch(cfg), pr_policy_line: prPolicyLine(cfg), ci_cost_line: ciCostLine(cfg), doc_impact_config: docImpactConfig(cfg) };
 }
 
 // Optional `doc_impact` in .conventions.json (DOC-6): `watch`, `docs` and `notDocs` glob lists. A key that is set replaces that
