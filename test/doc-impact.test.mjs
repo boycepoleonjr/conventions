@@ -229,10 +229,10 @@ test("workflow: SHA pin, read-only permissions, the PR events with edited, a sta
   assert.deepEqual(refs.map((u) => u.action), ["actions/github-script"]);
   for (const u of refs) { assert.ok(isSha(u.ref)); assert.match(u.comment, /^ # v\d+\.\d+\.\d+$/); }
   assert.match(TEMPLATE, /^on:\n {2}pull_request:\n(?: {4}#.*\n)* {4}types: \[opened, synchronize, reopened, edited, ready_for_review\]\npermissions: \{\}\n/m);
-  assert.match(TEMPLATE, /^ {2}doc-impact:\n(?: {4}#.*\n)* {4}name: Doc impact check\n {4}runs-on: ubuntu-latest\n {4}permissions:\n {6}contents: read\n {6}pull-requests: read\n {4}steps:\n/m);
+  assert.match(TEMPLATE, /^ {2}doc-impact:\n(?: {4}#.*\n)* {4}name: Doc impact check\n {4}runs-on: \$\{\{ fromJSON\(vars\.CI_RUNS_ON \|\| '"ubuntu-latest"'\) \}\}\n {4}permissions:\n {6}contents: read\n {6}pull-requests: read\n {4}steps:\n/m);
   const code = TEMPLATE.replace(/^\s*#.*$/gm, "");
   assert.ok(!/:\s*write\b|pull_request_target|secrets\.|actions\/checkout/.test(code));
-  assert.ok(!code.includes("${{"), "no GitHub expressions");
+  assert.ok(!code.replace(/^ {4}runs-on: \$\{\{ fromJSON\(vars\.CI_RUNS_ON \|\| '"ubuntu-latest"'\) \}\}$/m, "").includes("${{"), "no GitHub expression but the CI-9 runner selection");
   assert.match(TEMPLATE, /^ {12}const CONFIG = \{\{doc_impact_config\}\};$/m);
 });
 

@@ -187,6 +187,73 @@ Things to know before applying them:
 - A cancelled run shows as cancelled on the old commit only; the newest commit's run is the one branch protection reads.
 - `claude-code-review.yml` already skips drafts; leave it as synced.
 
+## Runner selection
+
+Every job in the seven synced workflows chooses its runner with one Actions variable (STANDARD CI-9):
+
+```yaml
+runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
+```
+
+With no `CI_RUNS_ON` variable, `vars.CI_RUNS_ON` is empty, the `||` falls through to the JSON string `"ubuntu-latest"`, and the job runs on GitHub-hosted `ubuntu-latest` exactly as before. Nothing changes in a repo until someone sets the variable.
+
+**Move a private repo to the Luminon self-hosted runners.** Set the variable to the runner labels as JSON. The value for the Luminon runners is exactly `["self-hosted","luminon-ci"]`:
+
+```bash
+gh variable set CI_RUNS_ON --repo OWNER/REPO --body '["self-hosted","luminon-ci"]'
+```
+
+For every private repo in an organization at once, set it on the organization and keep it away from public repos (`private` is the `gh` default; `selected` with `--repos` names them):
+
+```bash
+gh variable set CI_RUNS_ON --org ORG --visibility private --body '["self-hosted","luminon-ci"]'
+```
+
+**Precedence.** A repository variable overrides an organization variable with the same name. To keep one repo on GitHub-hosted runners while the organization variable is set, give the repo its own value, with the double quotes, since it is read as JSON:
+
+```bash
+gh variable set CI_RUNS_ON --repo OWNER/REPO --body '"ubuntu-latest"'
+```
+
+**Switch back.** Delete the variable (repo, then organization if it is set there); the next run uses `ubuntu-latest`:
+
+```bash
+gh variable delete CI_RUNS_ON --repo OWNER/REPO
+```
+
+```bash
+gh variable delete CI_RUNS_ON --org ORG
+```
+
+The value must be valid JSON: an array of labels, or one label as a string in double quotes. A bare word such as `self-hosted` makes `fromJSON` fail and the run errors before any job starts. A job only runs on a runner that has every label in the array.
+
+**Exceptions** stay on a literal `runs-on: ubuntu-latest`, with a one-line comment saying why, because they need something the self-hosted runners do not promise:
+
+- jobs that need Docker, for example `supabase start` or database tests against a local stack;
+- jobs with `services:` containers, or a job-level `container:`;
+- release and publish workflows (`release.yml` or any job that publishes a package or creates a release).
+
+For example:
+
+```yaml
+    # Literal ubuntu-latest (STANDARD CI-9 exception): supabase start needs Docker.
+    runs-on: ubuntu-latest
+```
+
+None of the seven synced workflows is an exception today. `test/runner-selection.test.mjs` fails if a synced job leaves the expression without being one, or if an exception uses the expression.
+
+**Never set `CI_RUNS_ON`:**
+
+- on a public repository. The `luminon-ci` runner group does not allow public repositories, so every job would wait for a runner forever. This repository is public, so its own `test.yml` keeps a literal `ubuntu-latest`.
+- on a repository whose workflows run untrusted fork code (fork pull requests with "Run workflows from fork pull requests" turned on, `pull_request_target` that checks out the PR head, and the like). A self-hosted runner is a persistent machine, and fork code could change it for every later job.
+
+Before setting the variable, check the runners:
+
+- Linux runners with `bash`, `git`, `jq` and `gh` on the `PATH` (the synced workflows call them). `actions/setup-node` and `actions/github-script` bring Node.
+- Runner v2.327.1 or later for the node24 action seeds ("Runner floor", above).
+
+Job ids and job names are unchanged, so required checks and branch protection are unaffected. Sync never edits a repo's own workflows; a repo may use the same `runs-on` line in them, with the same exceptions.
+
 ## Docs that keep up, and the charter
 
 Agents change repos daily, and two things drift: the high-level docs, and the repo's purpose. Three synced pieces handle them (DOC-5 to DOC-7; design in `docs/specs/2026-12-10-doc-sync-and-charter.md`).

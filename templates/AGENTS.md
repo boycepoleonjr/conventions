@@ -19,6 +19,7 @@ Instructions for any coding agent (Claude Code, Cursor, Codex) and for people wo
 - A PR that changes commands, configuration, interfaces or deploy updates the README or `docs/` that describe them in the same PR, or says `Docs: none - <reason>` in its description. The doc impact check enforces this.
 - No AI attribution in commits, PR bodies or comments.
 - Never commit secrets, real customer data or `.env` files. Use synthetic data in tests and fixtures.
+- Runner selection (STANDARD CI-9): synced workflow jobs use `runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}`, so they run on `ubuntu-latest` unless the repo or org Actions variable `CI_RUNS_ON` is set (the repo variable overrides the org one). `["self-hosted","luminon-ci"]` moves them to the Luminon self-hosted runners; deleting the variable switches back. Jobs that need Docker (Supabase start, db tests), jobs with `services:` containers and release or publish workflows stay on a literal `ubuntu-latest` with a one-line comment saying why. Never set `CI_RUNS_ON` on a public repo (the runner group does not allow public repos, so jobs would queue forever) or on a repo whose workflows run untrusted fork code.
 - Deploy secrets (cloud tokens, account ids) live only in GitHub Environments restricted to specific branches (plus required reviewers where the plan allows), never as repository or organization secrets. Every job that reads them declares `environment:`; a new deploy branch is added to the environment's branch rule by an owner first; never reference them from `pull_request_target` or at workflow level.
 {{ci_cost_line}}
 - Standard: https://github.com/boycepoleonjr/conventions/blob/v{{conventions.version}}/STANDARD.md
@@ -50,6 +51,7 @@ Also check:
 - A behavior change that the README, `docs/` or this file now describe wrongly, or a `Docs: none` reason that does not hold.
 - Work outside the scope in `docs/CHARTER.md` that the PR does not call out.
 - In a workflow that runs `anthropics/claude-code-action`, an `actions/checkout` step without `persist-credentials: false`. Any checkout version is fine; flag the missing setting, not the version.
+- A job on the `CI_RUNS_ON` runner expression that needs Docker, has `services:` or a `container:`, or releases or publishes (STANDARD CI-9: those stay on a literal `ubuntu-latest` with a comment saying why).
 
 Do not flag behavior-preserving refactors (renames, function style, reordering).
 
