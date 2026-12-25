@@ -22,7 +22,6 @@ jobs:
       github.event.pull_request.draft == false &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       !contains(fromJSON('["dependabot[bot]", "github-actions[bot]", "renovate[bot]"]'), github.event.pull_request.user.login)
-    # Runner (STANDARD CI-9): ubuntu-latest unless the CI_RUNS_ON Actions variable is set (README, "Runner selection").
     runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 30
     permissions:

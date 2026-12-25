@@ -32,7 +32,7 @@ runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
 - `fromJSON` lets one variable hold a label list (`["self-hosted","luminon-ci"]`, the job needs a runner with every label) or one label (`"ubuntu-latest"`).
 - A repository variable overrides an organization variable of the same name, so one repo can opt out of an org-wide setting with `"ubuntu-latest"` (quoted).
 - A value that is not JSON makes `fromJSON` fail and the run errors. That is loud, not silent, which is the safer failure.
-- A one-line comment above each `runs-on` points to the README, because the expression is unfamiliar.
+- Normal jobs carry no comment; only exceptions do (owner decision of 2026-12-25: a pointer comment on every job was dropped).
 
 Exceptions keep a literal `runs-on: ubuntu-latest` with a one-line comment that names CI-9 and the reason: jobs that need Docker (`supabase start`, db tests), jobs with `services:` or `container:`, and release or publish workflows. None of the six synced workflows is one.
 
@@ -53,4 +53,4 @@ STANDARD CI-9; README "Runner selection" with `gh variable set` and `delete` com
 
 ## Versioning
 
-Minor. 1.11.0 and 1.11.1 have merged and 1.12.0 is expected to be taken by the open docs sync and charter PR, so this uses 1.13.0, to be confirmed or renumbered at merge.
+Minor. 1.11.0 and 1.11.1 have merged and 1.12.0 is expected to be taken by the open docs sync and charter PR, so this uses 1.13.0. Boyce confirmed 1.13.0 on 2026-12-25 (merge order: #28 as 1.12.0, this PR, then #32 as 1.13.1).

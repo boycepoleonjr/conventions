@@ -303,11 +303,11 @@ test("workflow: SHA pin, read-only permissions, the PR events, a stable job name
     assert.match(u.comment, /^ # v\d+\.\d+\.\d+$/);
   }
   assert.match(TEMPLATE, /^permissions: \{\}\n/m, "deny by default at the workflow level");
-  assert.match(TEMPLATE, /^ {4}name: AI attribution check\n {4}# Runner \(STANDARD CI-9\).*\n {4}runs-on: \$\{\{ fromJSON\(vars\.CI_RUNS_ON \|\| '"ubuntu-latest"'\) \}\}\n {4}permissions:\n {6}contents: read\n {6}pull-requests: read\n {4}steps:\n/m, "the job grants exactly contents read and pull-requests read");
+  assert.match(TEMPLATE, /^ {4}name: AI attribution check\n {4}runs-on: \$\{\{ fromJSON\(vars\.CI_RUNS_ON \|\| '"ubuntu-latest"'\) \}\}\n {4}permissions:\n {6}contents: read\n {6}pull-requests: read\n {4}steps:\n/m, "the job grants exactly contents read and pull-requests read");
   const code = TEMPLATE.replace(/^\s*#.*$/gm, "");
   assert.ok(!/:\s*write\b|pull_request_target|secrets\.|actions\/checkout/.test(code), "read-only, no checkout of PR code, no secrets");
   assert.match(TEMPLATE, /^on:\n {2}pull_request:\n {4}types: \[opened, synchronize, reopened\]\npermissions:/m);
-  assert.match(TEMPLATE, /^ {2}check:\n(?: {4}#.*\n)* {4}name: AI attribution check\n {4}# Runner \(STANDARD CI-9\).*\n {4}runs-on: \$\{\{ fromJSON\(vars\.CI_RUNS_ON \|\| '"ubuntu-latest"'\) \}\}\n/m, "the job name is the required-check context");
+  assert.match(TEMPLATE, /^ {2}check:\n(?: {4}#.*\n)* {4}name: AI attribution check\n {4}runs-on: \$\{\{ fromJSON\(vars\.CI_RUNS_ON \|\| '"ubuntu-latest"'\) \}\}\n/m, "the job name is the required-check context");
   assert.ok(!code.replace(/^ {4}runs-on: \$\{\{ fromJSON\(vars\.CI_RUNS_ON \|\| '"ubuntu-latest"'\) \}\}$/m, "").includes("${{"), "the only expression is the CI-9 runner selection");
 });
 

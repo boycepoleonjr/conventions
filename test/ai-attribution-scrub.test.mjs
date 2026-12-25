@@ -243,7 +243,7 @@ test("workflow: every action is pinned by a full commit SHA with a version comme
 test("workflow: least privilege, no checkout, no privileged trigger, no secrets", () => {
   assert.match(TEMPLATE, /^permissions: \{\}\n/m, "deny by default at the workflow level");
   assert.match(TEMPLATE, /^ {2}scrub:\n {4}name: scrub\n/m, "job id and check name unchanged");
-  assert.match(TEMPLATE, /\n {6}cancel-in-progress: true\n {4}# Runner \(STANDARD CI-9\).*\n {4}runs-on: \$\{\{ fromJSON\(vars\.CI_RUNS_ON \|\| '"ubuntu-latest"'\) \}\}\n {4}permissions:\n {6}contents: read\n {6}issues: write\n {6}pull-requests: write\n {4}steps:\n/, "job scrub: exactly contents read, issues write, pull-requests write");
+  assert.match(TEMPLATE, /\n {6}cancel-in-progress: true\n {4}runs-on: \$\{\{ fromJSON\(vars\.CI_RUNS_ON \|\| '"ubuntu-latest"'\) \}\}\n {4}permissions:\n {6}contents: read\n {6}issues: write\n {6}pull-requests: write\n {4}steps:\n/, "job scrub: exactly contents read, issues write, pull-requests write");
   const code = TEMPLATE.replace(/^\s*#.*$/gm, "");
   assert.ok(!/pull_request_target|workflow_run|id-token|secrets\.|actions\/checkout|persist-credentials/.test(code));
   assert.equal([...code.matchAll(/:\s*write\b/g)].length, 2, "only issues and pull-requests are writable");

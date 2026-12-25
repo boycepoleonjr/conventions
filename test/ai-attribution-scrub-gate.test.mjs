@@ -206,7 +206,7 @@ test("the github-script body is byte for byte the 1.9.5 one (only the gate and c
   assert.equal(hash(TEMPLATE), "3cb2f468f666f640026a4112bb34709d67d8fc2ed6296c16cade5f6b972e1df6");
   assert.equal(hash(TEMPLATE), hash(V195));
   const strip = (t) => t.replace(/^# Synced from.*\n/m, "").replace(/\n {4}# CI cost:[\s\S]*?\n {6}cancel-in-progress: true\n/, "\n")
-    .replace(/\n {4}# Runner \(STANDARD CI-9\).*\n {4}runs-on: \$\{\{ fromJSON\(vars\.CI_RUNS_ON \|\| '"ubuntu-latest"'\) \}\}\n/, "\n    runs-on: ubuntu-latest\n");
+    .replace(/\n {4}runs-on: \$\{\{ fromJSON\(vars\.CI_RUNS_ON \|\| '"ubuntu-latest"'\) \}\}\n/, "\n    runs-on: ubuntu-latest\n");
   assert.equal(strip(TEMPLATE), strip(V195), "apart from the header, the 1.10.0 block and the 1.13.0 runner line, the file is the 1.9.5 file");
 });
 

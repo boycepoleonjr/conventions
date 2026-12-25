@@ -67,7 +67,6 @@ jobs:
     concurrency:
       group: ai-attribution-scrub-${{ github.event.pull_request.number || github.event.issue.number }}-${{ github.event.comment.id || github.event.review.id || 'body' }}
       cancel-in-progress: true
-    # Runner (STANDARD CI-9): ubuntu-latest unless the CI_RUNS_ON Actions variable is set (README, "Runner selection").
     runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     permissions:
       contents: read

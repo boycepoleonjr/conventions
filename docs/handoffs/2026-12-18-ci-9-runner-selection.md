@@ -6,7 +6,7 @@ Branch `feat/ci-9-runner-selection`, PR https://github.com/boycepoleonjr/convent
 
 Done and verified locally. Waiting on CI, then on Boyce's review and the decisions below.
 
-- The six synced workflow templates: the one job in each has `runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}` with a one-line CI-9 comment. Nothing else in them changed.
+- The six synced workflow templates: the one job in each has `runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}`, with no comment (only exception jobs get one; owner decision of 2026-12-25). Nothing else in them changed.
 - `.github/workflows/test.yml` (this repo, public): a one-line comment above its literal `ubuntu-latest` saying why it never uses `CI_RUNS_ON`.
 - Docs: STANDARD CI-9, README "Runner selection", `templates/AGENTS.md` (one `agents-core` rule line, one `agents-review` line), CHANGELOG 1.13.0, `VERSION` 1.13.0, spec `docs/specs/2026-12-18-ci-9-runner-selection.md`.
 - Tests: new `test/runner-selection.test.mjs`; pinned `runs-on` assertions updated in `test/ai-attribution-check.test.mjs`, `test/ai-attribution-scrub.test.mjs`, `test/ai-attribution-scrub-gate.test.mjs` and `test/sync-check-workflow.test.mjs`.
@@ -24,11 +24,18 @@ Done and verified locally. Waiting on CI, then on Boyce's review and the decisio
 - No live run on a self-hosted runner. First live proof: set `CI_RUNS_ON` on one private Luminon-Gaming repo after its sync merges and watch one run of each synced workflow pick up a `luminon-ci` runner, then delete the variable and watch the next run go back to `ubuntu-latest`.
 - Whether the runners have `bash`, `git`, `jq` and `gh` on the `PATH` and are v2.327.1 or later (README lists both as prerequisites).
 
+## Decisions (Boyce, 2026-12-25, on the PR)
+
+1. Version 1.13.0 confirmed. Merge order: #28 as 1.12.0, then this PR, then #32 as 1.13.1.
+2. This PR merges second, so after `main` has #28 it gives #28's `doc-impact-check.yml` the same `runs-on` expression.
+3. This repo's own `test.yml` stays on a literal `ubuntu-latest`.
+4. Pointer comments only on exception jobs: the per-job pointer comments on normal jobs are dropped (done), and `test/runner-selection.test.mjs` now fails on a CI-9 comment above a normal job's `runs-on`.
+5. CI-9 stays optional ("may") for repo-owned workflows.
+
 ## What's left
 
-1. Confirm or renumber the version at merge (1.11.0 and 1.11.1 have merged; 1.13.0 assumes the docs sync and charter PR takes 1.12.0). Renumber `VERSION` and the CHANGELOG heading together; `test/sync.test.mjs` reads `VERSION`, so nothing else changes.
-2. If the docs sync and charter PR (adds `doc-impact-check.yml`) merges first or after, its workflow needs the same `runs-on` line and comment: `test/runner-selection.test.mjs` reads the synced list from `manifest.json` and fails until it has them.
-3. After merge and release (not part of this task): tag, move `v1`, sync the Luminon-Gaming private repos (since 1.11.1 the sync PR needs no `review-waiver`, but gets no Claude review of `claude-code-review.yml`), then set the variable.
+1. Wait for #28 to merge, then merge `main` into this branch, give `templates/doc-impact-check.yml` the `runs-on` expression (no comment), keep `VERSION` 1.13.0 and the CHANGELOG order 1.13.0, 1.12.0, and run `node --test test/*.test.mjs`. `test/runner-selection.test.mjs` reads the synced list from `manifest.json` and fails until the new workflow has the line.
+2. After merge and release (not part of this task): tag, move `v1`, sync the Luminon-Gaming private repos (since 1.11.1 the sync PR needs no `review-waiver`, but gets no Claude review of `claude-code-review.yml`), then set the variable.
 
 ## How to resume
 

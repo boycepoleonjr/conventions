@@ -73,6 +73,8 @@ function check(file, text) {
       if (!/^#.*\bCI-9\b.*\S/.test(comment)) problems.push(`${at}: the literal ubuntu-latest needs a one-line CI-9 comment above it saying why`);
     } else {
       if (value !== RUNS_ON) problems.push(`${at}: expected "${RUNS_ON}", found "${value}"`);
+      // Owner decision of 2026-12-25: only exception jobs carry a CI-9 comment.
+      if (/^#.*\bCI-9\b/.test(comment)) problems.push(`${at}: a normal job has no CI-9 pointer comment above runs-on`);
     }
   }
   return problems;
@@ -145,6 +147,8 @@ test("checker: a normal job on the expression passes; on a literal ubuntu-latest
   assert.match(check("t.yml", wf(job("build", `runs-on: \${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-22.04"') }}`))).join("\n"), /expected/, "a different default");
   assert.match(check("t.yml", wf(job("build", `runs-on: \${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}`))).join("\n"), /expected/, "a different variable");
   assert.match(check("t.yml", wf("  build:\n    steps:\n      - run: echo\n")).join("\n"), /0 runs-on lines/);
+  assert.match(check("t.yml", wf(job("build", RUNS_ON, "", "# Runner (STANDARD CI-9): see the README."))).join("\n"), /a normal job has no CI-9 pointer comment/);
+  assert.deepEqual(check("t.yml", wf(job("build", RUNS_ON, "", "# Build the app."))), [], "an unrelated comment is fine");
 });
 
 test("checker: Docker, Supabase, services and container jobs are exceptions that need a literal ubuntu-latest and a comment", () => {
