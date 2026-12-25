@@ -17,6 +17,7 @@ const EXPECTED = [
   ["templates/conventions-sync-check.yml", "sync-check", ["contents: read"]],
   ["templates/conventions-check.yml", "drift", ["contents: read"]],
   ["templates/deploy-secrets-lint.yml", "deploy-secrets", ["contents: read"]],
+  ["templates/doc-impact-check.yml", "doc-impact", ["contents: read", "pull-requests: read"]],
   ["templates/claude-code-review.yml", "claude-review", ["contents: read", "pull-requests: read", "issues: read", "id-token: write"]],
 ];
 

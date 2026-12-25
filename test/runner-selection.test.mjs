@@ -47,7 +47,8 @@ function exceptionReason(file, text, job) {
   const code = job.body.replace(/^\s*#.*$/gm, "");
   if (/^ {4}services:/m.test(code)) return "services";
   if (/^ {4}container:/m.test(code)) return "container";
-  if (/\bdocker\b|\bsupabase\s+(start|db\b|test\b)/i.test(code)) return "docker";
+  // Docker as a command or an action, not the word in a file name such as `docker-compose.yml` in a config list.
+  if (/\bdocker(?:-compose)?\s+(?:run|build|buildx|compose|pull|push|login|exec|up|start)\b|uses:\s*docker\/|\bsupabase\s+(start|db\b|test\b)/i.test(code)) return "docker";
   const on = (text.match(/^on:.*\n(?:(?: {2,}.*)?\n)*/m) || [""])[0];
   if (/(release|publish)/i.test(path.basename(file)) || /^on:.*\brelease\b/m.test(on) || /^ {2}release:/m.test(on)) return "release";
   if (/\bnpm\s+publish\b|\bgh\s+release\s+create\b|\bchangesets\/action\b|\bsoftprops\/action-gh-release\b/.test(code)) return "release";
@@ -154,6 +155,9 @@ test("checker: a normal job on the expression passes; on a literal ubuntu-latest
 test("checker: Docker, Supabase, services and container jobs are exceptions that need a literal ubuntu-latest and a comment", () => {
   const cases = [
     ["docker", "      - run: docker compose up -d\n"],
+    ["docker", "      - run: docker-compose up -d\n"],
+    ["docker", "      - run: docker build -t app .\n"],
+    ["docker", "      - uses: docker/login-action@0123456789abcdef0123456789abcdef01234567 # v3.0.0\n"],
     ["docker", "      - run: npx supabase start\n"],
     ["docker", "      - run: supabase db reset\n"],
     ["services", "    services:\n      postgres:\n        image: postgres:16\n"],
@@ -186,7 +190,7 @@ test("checker: release and publish workflows are exceptions, by file name, trigg
 });
 
 test("checker: comments and a word inside another word do not make a job an exception", () => {
-  for (const extra of ["      # docker is not used here\n", "      - run: echo dockerfile-lint\n", "      - run: echo prerelease\n"]) {
+  for (const extra of ["      # docker is not used here\n", "      - run: echo dockerfile-lint\n", "      - run: echo prerelease\n", "      - run: echo '[\"Dockerfile\",\"docker-compose.yml\",\"compose.yaml\"]'\n"]) {
     const text = wf(job("build", RUNS_ON, extra));
     assert.equal(exceptionReason("ci.yml", text, jobs(text)[0]), null, extra);
     assert.deepEqual(check("ci.yml", text), []);

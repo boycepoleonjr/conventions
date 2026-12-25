@@ -4,7 +4,7 @@ Status: written while the change was built, so it records the decisions as they 
 
 ## Problem
 
-Luminon-Gaming's private repos pay for every GitHub-hosted job minute, and each job is rounded up to a full minute. Boyce approved on 2026-12-17 moving that CI to free self-hosted runners (labels `self-hosted` and `luminon-ci`), with one switch back to GitHub-hosted runners if the self-hosted runners misbehave. The six synced workflows hard-code `runs-on: ubuntu-latest`, so today a repo can only move them by editing synced files, which the sync check reports as a `CONFLICT`.
+Luminon-Gaming's private repos pay for every GitHub-hosted job minute, and each job is rounded up to a full minute. Boyce approved on 2026-12-17 moving that CI to free self-hosted runners (labels `self-hosted` and `luminon-ci`), with one switch back to GitHub-hosted runners if the self-hosted runners misbehave. The six synced workflows (seven after 1.12.0 added `doc-impact-check.yml`) hard-code `runs-on: ubuntu-latest`, so today a repo can only move them by editing synced files, which the sync check reports as a `CONFLICT`.
 
 ## Goals
 
@@ -34,7 +34,7 @@ runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
 - A value that is not JSON makes `fromJSON` fail and the run errors. That is loud, not silent, which is the safer failure.
 - Normal jobs carry no comment; only exceptions do (owner decision of 2026-12-25: a pointer comment on every job was dropped).
 
-Exceptions keep a literal `runs-on: ubuntu-latest` with a one-line comment that names CI-9 and the reason: jobs that need Docker (`supabase start`, db tests), jobs with `services:` or `container:`, and release or publish workflows. None of the six synced workflows is one.
+Exceptions keep a literal `runs-on: ubuntu-latest` with a one-line comment that names CI-9 and the reason: jobs that need Docker (`supabase start`, db tests), jobs with `services:` or `container:`, and release or publish workflows. None of the seven synced workflows is one.
 
 This repository is public, so its own `test.yml` keeps a literal `ubuntu-latest`, with a comment. It is not a synced template.
 
