@@ -1,4 +1,4 @@
-# Docs that keep up, and a charter that holds the purpose (v1.10.0)
+# Docs that keep up, and a charter that holds the purpose (v1.12.0)
 
 ## Problem
 

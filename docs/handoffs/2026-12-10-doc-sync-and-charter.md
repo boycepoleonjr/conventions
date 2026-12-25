@@ -1,4 +1,4 @@
-# Handoff: doc impact check, charter and docs drift sweep (v1.10.0)
+# Handoff: doc impact check, charter and docs drift sweep (v1.12.0)
 
 Branch `feat/docs-sync-and-charter`, draft PR into `main` (from v1.9.5, `f319785`). The PR is the source of truth for status. Not tagged; `v1` has not moved.
 
@@ -19,11 +19,11 @@ Done and verified locally; waiting on CI and the owner's review.
 
 ## Not checked
 
-- No live run of the workflow on GitHub. First live proof: the first repo that syncs 1.10.0.
+- No live run of the workflow on GitHub. First live proof: the first repo that syncs 1.12.0.
 - Node 20: not run here; CI runs it.
 
 ## What's left
 
 1. CI green, then mark the PR ready; the owner merges.
-2. Tag `v1.10.0`, move the `v1` branch.
+2. Tag `v1.12.0`, move the `v1` branch.
 3. Per repo: sync, fill in `docs/CHARTER.md` in its own PR (or let the sweep's charter mode draft one), add a CODEOWNERS line for the charter, optionally require `Doc impact check`, and schedule the sweep (weekly docs mode, quarterly charter mode).
