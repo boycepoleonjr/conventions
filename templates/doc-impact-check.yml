@@ -1,0 +1,119 @@
+# Synced from boycepoleonjr/conventions v{{conventions.version}} (DOC-6).
+# Fails a PR that changes a watched file (manifests, deploy config) without changing a high-level doc, unless the PR description
+# has a line "Docs: none - <reason>". Also fails a PR that edits docs/CHARTER.md together with any other file: a purpose change
+# is reviewed by itself. Watched and doc paths come from "doc_impact" in .conventions.json (README, "Doc impact check").
+# Read-only: it never edits anything. Action refs (uses: ...@<sha>) are repo-owned after the first sync; Dependabot keeps them current (SUP-7).
+# Opt out by adding "doc-impact" to "skip" in .conventions.json.
+name: Doc impact check
+on:
+  pull_request:
+    # "edited" re-runs it when the description changes, so adding the Docs line is enough.
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+permissions: {}
+jobs:
+  doc-impact:
+    # The job name is the check name a repo can require in branch protection. Keep it stable.
+    name: Doc impact check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const CONFIG = {{doc_impact_config}};
+            // BEGIN docImpact
+            const CHARTER_PATH = "docs/CHARTER.md";
+            const DOC_IMPACT_SKIP_AUTHORS = ["dependabot[bot]", "renovate[bot]", "github-actions[bot]"];
+
+            function globToRegExp(glob) {
+              // `**` matches any number of path segments (also none), `*` anything but "/", `?` one character but "/". Everything else is literal.
+              let re = "";
+              for (let i = 0; i < glob.length; i++) {
+                const ch = glob[i];
+                if (ch === "*" && glob[i + 1] === "*") {
+                  i++;
+                  if (glob[i + 1] === "/") { i++; re += "(?:.*/)?"; } else re += ".*";
+                } else if (ch === "*") re += "[^/]*";
+                else if (ch === "?") re += "[^/]";
+                else re += ch.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+              }
+              return new RegExp("^" + re + "$");
+            }
+
+            function docsWaiver(body) {
+              // The reason from a line "Docs: none - <reason>" in the PR description, or "" when there is none. "-", ":", "–" and "—" all work.
+              // HTML comments are removed first, so the PR template's hint cannot waive the check. A reason shorter than 10 characters does not count.
+              // Inside a fenced code block a line is ignored too, so a quoted example does not waive it.
+              const text = String(body || "").replace(/<!--[\s\S]*?-->/g, "");
+              let fenced = false;
+              for (const line of text.split(/\r?\n/)) {
+                if (/^\s*(```|~~~)/.test(line)) { fenced = !fenced; continue; }
+                if (fenced) continue;
+                // Markdown emphasis is ignored, so "**Docs:** none - ..." works too.
+                const m = line.replace(/[*_`]/g, "").match(/^\s*(?:-\s+)?Docs\s*:\s*none\s*[-:–—]\s*(.*)$/i);
+                if (m && m[1].trim().length >= 10) return m[1].trim();
+              }
+              return "";
+            }
+
+            function docImpact({ files, body, author, config }) {
+              // `files` are the PR's files as GET /repos/{owner}/{repo}/pulls/{number}/files returns them ({ filename, status, previous_filename }).
+              // `config` is { watch, docs, notDocs }: lists of globs. Returns { ok, reasons, notes }; `reasons` say why it failed.
+              const notes = [];
+              const reasons = [];
+              if (DOC_IMPACT_SKIP_AUTHORS.includes(String(author || "").toLowerCase())) {
+                notes.push(`PR by ${author}: skipped (dependency and automation PRs do not change documented behavior).`);
+                return { ok: true, reasons, notes };
+              }
+              const match = (globs) => {
+                const res = globs.map(globToRegExp);
+                return (p) => typeof p === "string" && res.some((r) => r.test(p));
+              };
+              const isWatched = match(config.watch);
+              const isDoc = match(config.docs);
+              const isNotDoc = match(config.notDocs);
+              const namesOf = (f) => [f.filename, f.previous_filename].filter((n) => typeof n === "string" && n);
+
+              // Charter rule: a purpose change is reviewed by itself. Adding the file (the first sync) is allowed alongside other files.
+              const charter = files.filter((f) => namesOf(f).includes(CHARTER_PATH) && f.status !== "added");
+              if (charter.length > 0 && files.length > charter.length) {
+                reasons.push(`${CHARTER_PATH} changed together with ${files.length - charter.length} other file(s). A charter change is its own PR (docs(charter): ...) so the owner reviews the purpose change by itself. Move the charter edit to its own PR.`);
+              }
+
+              // Docs rule: a watched change needs a docs change, or a stated reason why not.
+              const watched = files.filter((f) => namesOf(f).some(isWatched)).map((f) => f.filename);
+              const docs = files.filter((f) => namesOf(f).some((n) => isDoc(n) && !isNotDoc(n))).map((f) => f.filename);
+              if (watched.length > 0 && docs.length === 0) {
+                const reason = docsWaiver(body);
+                if (reason) notes.push(`Watched files changed without a docs change; the description says why: ${reason}`);
+                else {
+                  const shown = watched.slice(0, 10).join(", ") + (watched.length > 10 ? ` and ${watched.length - 10} more` : "");
+                  reasons.push(`Watched files changed (${shown}) but no high-level doc did (${config.docs.join(", ")}). Update the docs that describe this change, or add a line "Docs: none - <reason>" to the PR description.`);
+                }
+              } else if (watched.length > 0) notes.push(`Watched files changed and docs were updated: ${docs.slice(0, 10).join(", ")}.`);
+              else notes.push("No watched file changed.");
+
+              return { ok: reasons.length === 0, reasons, notes };
+            }
+            // END docImpact
+            const { owner, repo } = context.repo;
+            const pr = context.payload.pull_request;
+            let files;
+            try {
+              files = await github.paginate(github.rest.pulls.listFiles, { owner, repo, pull_number: pr.number, per_page: 100 });
+            } catch (e) {
+              core.setFailed(`Doc impact check could not list the PR's files (HTTP ${e.status || "error"}). Unchecked is a failure, not a pass.`);
+              return;
+            }
+            // The API lists at most 3,000 files. A file that was not listed was not checked, and that is a failure, not a pass.
+            if (files.length < pr.changed_files) {
+              core.setFailed(`Doc impact check could not list every file: got ${files.length} of ${pr.changed_files}. Unchecked is a failure, not a pass.`);
+              return;
+            }
+            const result = docImpact({ files, body: pr.body || "", author: pr.user && pr.user.login, config: CONFIG });
+            for (const n of result.notes) core.info(n);
+            if (result.ok) return;
+            for (const r of result.reasons) core.error(r);
+            core.setFailed(`Doc impact check failed: ${result.reasons.length} problem(s). ${result.reasons.join(" ")}`);
