@@ -104,14 +104,27 @@ function dependabotTargetBranch(cfg) {
   return `    target-branch: "${b}"\n`;
 }
 
-// Optional `pr.draft` in .conventions.json (default true). false = open PRs ready for review so AI reviews run on every push.
+// Optional `pr.draft` in .conventions.json (default false). false (the default) = open PRs ready for review, never draft. true opts back into draft-first.
 const PR_LINE_DRAFT = "- Open a draft PR after the first commit. Mark it ready for review only when every command below passes and CI is green; AI reviews trigger on ready. Never merge.";
-const PR_LINE_READY = "- Open the PR non-draft (ready for review) so AI reviews run on every push. Run every command below and keep CI green before each push. Never merge.";
+const PR_LINE_READY = "- Open the PR non-draft (ready for review) so the Claude review runs on every push. Run every command below and keep CI green before each push. Never merge.";
 function prPolicyLine(cfg) {
   const d = cfg.pr && cfg.pr.draft;
-  if (d === undefined || d === true) return PR_LINE_DRAFT;
-  if (d === false) return PR_LINE_READY;
-  throw new Error('pr.draft must be true or false (default true)');
+  if (d === undefined || d === false) return PR_LINE_READY;
+  if (d === true) return PR_LINE_DRAFT;
+  throw new Error('pr.draft must be true or false (default false)');
+}
+
+// Optional `ci_cost.recommend` in .conventions.json (default true): the agents-core block carries the CI cost rule (STANDARD CI-8).
+// false drops the line. The rule is guidance for the repo's own workflows; sync never edits them.
+const CI_COST_LINE = "- CI cost (STANDARD CI-8): heavy `pull_request` jobs (build, e2e, deploy previews) skip draft PRs with `if: github.event.pull_request.draft == false` and the workflow lists `ready_for_review` in its `pull_request` types; every `pull_request` workflow sets `concurrency` per workflow and PR number, with `cancel-in-progress` for PR runs only. Never rename a job or check that branch protection requires.";
+function ciCostLine(cfg) {
+  const c = cfg.ci_cost;
+  if (c === undefined) return CI_COST_LINE;
+  if (c === null || typeof c !== "object" || Array.isArray(c)) throw new Error('ci_cost must be an object such as { "recommend": false }');
+  const r = c.recommend;
+  if (r === undefined || r === true) return CI_COST_LINE;
+  if (r === false) return "";
+  throw new Error("ci_cost.recommend must be true or false (default true)");
 }
 
 function vars(cfg, version) {
@@ -124,7 +137,7 @@ function vars(cfg, version) {
   const dependabot_updates = ecos
     .map((e) => `  - package-ecosystem: "${e}"\n    directory: "/"\n    schedule:\n      interval: "weekly"\n    open-pull-requests-limit: 5\n${targetBranch}    groups:\n      minor-and-patch:\n        applies-to: version-updates\n        update-types: ["minor", "patch"]\n      major:\n        applies-to: version-updates\n        update-types: ["major"]`)
     .join("\n");
-  return { project: cfg.project || {}, commands, conventions: { version }, profile: cfg.profile, commands_list, dependabot_updates, claude_review_focus: reviewFocus(cfg), pr_policy_line: prPolicyLine(cfg), doc_impact_config: docImpactConfig(cfg) };
+  return { project: cfg.project || {}, commands, conventions: { version }, profile: cfg.profile, commands_list, dependabot_updates, claude_review_focus: reviewFocus(cfg), pr_policy_line: prPolicyLine(cfg), ci_cost_line: ciCostLine(cfg), doc_impact_config: docImpactConfig(cfg) };
 }
 
 // Optional `doc_impact` in .conventions.json (DOC-6): `watch`, `docs` and `notDocs` glob lists. A key that is set replaces that
