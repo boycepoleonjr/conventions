@@ -11,10 +11,13 @@
     { "id": "sync-check", "src": "templates/conventions-sync-check.yml", "dest": ".github/workflows/conventions-sync-check.yml", "mode": "replace", "refs": "repo" },
     { "id": "ai-attribution-scrub", "src": "templates/ai-attribution-scrub.yml", "dest": ".github/workflows/ai-attribution-scrub.yml", "mode": "replace", "refs": "repo" },
     { "id": "ai-attribution-check", "src": "templates/ai-attribution-check.yml", "dest": ".github/workflows/ai-attribution-check.yml", "mode": "replace", "refs": "repo" },
+    { "id": "doc-impact", "src": "templates/doc-impact-check.yml", "dest": ".github/workflows/doc-impact-check.yml", "mode": "replace", "refs": "repo" },
+    { "id": "charter", "src": "templates/CHARTER.md", "dest": "docs/CHARTER.md", "mode": "seed" },
     { "id": "specs-readme", "src": "templates/specs-README.md", "dest": "docs/specs/README.md", "mode": "seed" },
     { "id": "handoffs-readme", "src": "templates/handoffs-README.md", "dest": "docs/handoffs/README.md", "mode": "seed" },
     { "id": "skill-open-pr", "src": "skills/open-pr/SKILL.md", "dest": ".claude/skills/open-pr/SKILL.md", "mode": "replace" },
     { "id": "skill-fix-with-regression-tests", "src": "skills/fix-with-regression-tests/SKILL.md", "dest": ".claude/skills/fix-with-regression-tests/SKILL.md", "mode": "replace" },
-    { "id": "skill-dependency-update", "src": "skills/dependency-update/SKILL.md", "dest": ".claude/skills/dependency-update/SKILL.md", "mode": "replace" }
+    { "id": "skill-dependency-update", "src": "skills/dependency-update/SKILL.md", "dest": ".claude/skills/dependency-update/SKILL.md", "mode": "replace" },
+    { "id": "skill-docs-drift-sweep", "src": "skills/docs-drift-sweep/SKILL.md", "dest": ".claude/skills/docs-drift-sweep/SKILL.md", "mode": "replace" }
   ]
 }

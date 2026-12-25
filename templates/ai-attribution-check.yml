@@ -13,7 +13,7 @@ jobs:
   check:
     # The job name is the check name a repo requires in branch protection (README, "AI attribution scrub and check"). Keep it stable.
     name: AI attribution check
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     permissions:
       contents: read
       pull-requests: read

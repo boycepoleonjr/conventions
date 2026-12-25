@@ -13,6 +13,7 @@ Engineering conventions for my repositories, written for both people and coding 
 | `global/CLAUDE.md` | User-level agent rules, installed into `~/.claude/` locally and in cloud sessions |
 | `scripts/sync.mjs` | Applies the conventions to a repo. Node 20+, no dependencies |
 | `scripts/ai-attribution.mjs` | Pure functions behind the AI attribution scrub and check (copied into their workflow templates; tests keep the copies identical) |
+| `scripts/doc-impact.mjs` | Pure function behind the doc impact check, and its default path lists (copied into the workflow template the same way) |
 | `scripts/cloud-setup.sh` | Setup script for Claude Code cloud environments |
 
 ## Use it in a repo
@@ -35,7 +36,7 @@ node /tmp/conventions/scripts/sync.mjs --repo . --check  # report drift, exit 1 
 
 Conventions never choose dependency, runtime, action or tool versions for a repo (STANDARD SUP-7). Each repo's lockfile and Dependabot choose them. The synced `dependabot.yml` has no `ignore` rule.
 
-In the six synced workflows (`ai-attribution-check.yml`, `ai-attribution-scrub.yml`, `claude-code-review.yml`, `conventions-check.yml`, `conventions-sync-check.yml`, `deploy-secrets-lint.yml`, marked `"refs": "repo"` in `manifest.json`), the version refs are repo-owned after the first write:
+In the seven synced workflows (`ai-attribution-check.yml`, `ai-attribution-scrub.yml`, `claude-code-review.yml`, `conventions-check.yml`, `conventions-sync-check.yml`, `deploy-secrets-lint.yml`, `doc-impact-check.yml`, marked `"refs": "repo"` in `manifest.json`), the version refs are repo-owned after the first write:
 
 - A new file gets the template's refs as seeds.
 - Runner floor: the current checkout and setup-node seeds run on the node24 runtime, which needs GitHub Actions runner v2.327.1 or later. GitHub-hosted runners qualify. A repo on an older self-hosted runner updates the runner, or sets an older ref in its own workflow; refs are repo-owned, so sync keeps it (SUP-7).
@@ -191,6 +192,99 @@ Things to know before applying them:
 - A job skipped by `if:` reports success, so a required check passes on a draft. Drafts cannot merge, and marking the PR ready starts a new run for the same commit, so wait for that run before merging. Where a skipped required check must block (the Claude review, CI-4), do not use this pattern.
 - A cancelled run shows as cancelled on the old commit only; the newest commit's run is the one branch protection reads.
 - `claude-code-review.yml` already skips drafts; leave it as synced.
+
+## Runner selection
+
+Every job in the seven synced workflows chooses its runner with one Actions variable (STANDARD CI-9):
+
+```yaml
+runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
+```
+
+With no `CI_RUNS_ON` variable, `vars.CI_RUNS_ON` is empty, the `||` falls through to the JSON string `"ubuntu-latest"`, and the job runs on GitHub-hosted `ubuntu-latest` exactly as before. Nothing changes in a repo until someone sets the variable.
+
+**Move a private repo to the Luminon self-hosted runners.** Set the variable to the runner labels as JSON. The value for the Luminon runners is exactly `["self-hosted","luminon-ci"]`:
+
+```bash
+gh variable set CI_RUNS_ON --repo OWNER/REPO --body '["self-hosted","luminon-ci"]'
+```
+
+For every private repo in an organization at once, set it on the organization and keep it away from public repos (`private` is the `gh` default; `selected` with `--repos` names them):
+
+```bash
+gh variable set CI_RUNS_ON --org ORG --visibility private --body '["self-hosted","luminon-ci"]'
+```
+
+**Precedence.** A repository variable overrides an organization variable with the same name. To keep one repo on GitHub-hosted runners while the organization variable is set, give the repo its own value, with the double quotes, since it is read as JSON:
+
+```bash
+gh variable set CI_RUNS_ON --repo OWNER/REPO --body '"ubuntu-latest"'
+```
+
+**Switch back.** Delete the variable (repo, then organization if it is set there); the next run uses `ubuntu-latest`:
+
+```bash
+gh variable delete CI_RUNS_ON --repo OWNER/REPO
+```
+
+```bash
+gh variable delete CI_RUNS_ON --org ORG
+```
+
+The value must be valid JSON: an array of labels, or one label as a string in double quotes. A bare word such as `self-hosted` makes `fromJSON` fail and the run errors before any job starts. A job only runs on a runner that has every label in the array.
+
+**Exceptions** stay on a literal `runs-on: ubuntu-latest`, with a one-line comment saying why, because they need something the self-hosted runners do not promise:
+
+- jobs that need Docker, for example `supabase start` or database tests against a local stack;
+- jobs with `services:` containers, or a job-level `container:`;
+- release and publish workflows (`release.yml` or any job that publishes a package or creates a release).
+
+For example:
+
+```yaml
+    # Literal ubuntu-latest (STANDARD CI-9 exception): supabase start needs Docker.
+    runs-on: ubuntu-latest
+```
+
+None of the seven synced workflows is an exception today. `test/runner-selection.test.mjs` fails if a synced job leaves the expression without being one, or if an exception uses the expression.
+
+**Never set `CI_RUNS_ON`:**
+
+- on a public repository. The `luminon-ci` runner group does not allow public repositories, so every job would wait for a runner forever. This repository is public, so its own `test.yml` keeps a literal `ubuntu-latest`.
+- on a repository whose workflows run untrusted fork code (fork pull requests with "Run workflows from fork pull requests" turned on, `pull_request_target` that checks out the PR head, and the like). A self-hosted runner is a persistent machine, and fork code could change it for every later job.
+
+Before setting the variable, check the runners:
+
+- Linux runners with `bash`, `git`, `jq` and `gh` on the `PATH` (the synced workflows call them). `actions/setup-node` and `actions/github-script` bring Node.
+- Runner v2.327.1 or later for the node24 action seeds ("Runner floor", above).
+
+Job ids and job names are unchanged, so required checks and branch protection are unaffected. Sync never edits a repo's own workflows; a repo may use the same `runs-on` line in them, with the same exceptions.
+
+## Docs that keep up, and the charter
+
+Agents change repos daily, and two things drift: the high-level docs, and the repo's purpose. Three synced pieces handle them (DOC-5 to DOC-7; design in `docs/specs/2026-12-10-doc-sync-and-charter.md`).
+
+**Charter.** `docs/CHARTER.md` is a seed: written once as a TODO skeleton, then owned by the repo. Fill in the purpose, scope and especially the non-goals: agents respect an explicit "this repo does not do X" and do not reliably infer it. The shared rules tell agents to read it before planning, to stop and ask when work falls under a non-goal, and never to edit it in a feature PR. To make the owner's approval binding, add a CODEOWNERS line such as `docs/CHARTER.md @<owner>` and require code owner review in the ruleset.
+
+**Doc impact check** (`doc-impact-check.yml`, job `Doc impact check`). On every PR it compares the changed files with three glob lists:
+
+- `watch`: changes that usually change what the docs say. Default: `wrangler.toml`, `wrangler.jsonc`, `wrangler.json`, `Dockerfile`, `docker-compose.yml`, `docker-compose.yaml`, `compose.yml`, `compose.yaml`, `.env.example`.
+- `docs`: high-level docs. Default: `README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `docs/**`.
+- `notDocs`: never counts as a docs update. Default: `docs/specs/**`, `docs/handoffs/**`, `docs/CHARTER.md`.
+
+A watched change with no docs change fails, unless the PR description has a line `Docs: none - <reason>` (a reason of 10 characters or more; `-`, `:`, an en dash or an em dash after `none`; HTML comments and code fences do not count, so the PR template's hint never waives it). The check re-runs when the description is edited. A PR that modifies, removes or renames `docs/CHARTER.md` together with any other file fails, with no waiver; adding the file in a first sync is fine. Dependabot, Renovate and `github-actions[bot]` PRs pass with a notice. Globs: `**` spans path segments, `*` and `?` stay inside one, the rest is literal, and the whole path must match.
+
+Dependency manifests (`package.json`, `pyproject.toml`) are not watched by default. Most of their changes are version bumps, and a check that asks for a `Docs: none` line on every bump teaches agents to write one by reflex, which makes the line meaningless. A repo whose README documents its scripts or commands opts them back in, accepting a waiver line on dependency bumps made by people or agents (Dependabot and Renovate PRs are skipped anyway); the weekly sweep catches the rest.
+
+Set any list in `.conventions.json`; a list you set replaces that default, so repeat the defaults you want to keep:
+
+```json
+{ "doc_impact": { "watch": ["package.json", "wrangler.toml", ".env.example", "src/routes/**", "openapi.yaml"], "docs": ["README.md", "docs/**"] } }
+```
+
+The check is not required by default. To require it, follow "Make the check required" above with the name `Doc impact check`. Opt out with `doc-impact` (or `charter`) in `skip`; the shared rule lines still mention the charter, so a repo that skips it says so in its Repo rules.
+
+**Docs drift sweep** (skill `docs-drift-sweep`). The check proves a doc moved, not that it is right. Schedule a cloud agent per repo to run the skill weekly ("run the docs-drift-sweep skill in docs mode") and quarterly ("... in charter mode"). Docs mode opens one `docs:` PR for drift since its last marker in `docs/handoffs/`; charter mode writes a review of merged work against the charter, with options for each item that does not fit, and never edits the charter. On a repo whose charter is still TODO, charter mode drafts one as its own PR for the owner to correct.
 
 ## PRs that edit the review workflow
 

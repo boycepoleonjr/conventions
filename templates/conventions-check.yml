@@ -9,7 +9,7 @@ on:
 permissions: {}
 jobs:
   drift:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     permissions:
       contents: read
     steps:

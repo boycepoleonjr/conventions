@@ -16,6 +16,10 @@
 | build     |        |
 | audit     |        |
 
+## Docs
+
+<!-- The README or docs/ files updated for this change. If none were needed, write a line "Docs: none - <reason>" outside this comment. -->
+
 ## Risk
 
 <!-- low / medium / high, and what could break: auth, data, deploy, dependencies, public pages -->
